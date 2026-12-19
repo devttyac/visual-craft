@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 230" width="840" height="230" role="img" aria-labelledby="hl-light-title hl-light-desc">
+  <title id="hl-light-title">visual-craft closed-loop harness (light mode)</title>
+  <desc id="hl-light-desc">Minimalist three-column workflow from 01 Sample and Direct (style-catalog.yaml, N=5, Shape Brief), to 02 Build and V1 Gate (Compliance, Audit, Ledger with an exit 1 patch return loop), to 03 Isolate and Release (HND-04 V2, CREA score 20/30 or higher, record).</desc>
+  <style>
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    @media (prefers-reduced-motion: no-preference) {
+      .flow { stroke-dasharray: 6 4; animation: hl-dash 1.8s linear infinite; }
+      @keyframes hl-dash { to { stroke-dashoffset: -20; } }
+    }
+  </style>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="840" height="230" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- Eyebrow Header -->
+  <text x="28" y="27" class="mono" font-size="10" font-weight="600" letter-spacing="1.2" fill="#475569">CLOSED-LOOP VISUAL HARNESS</text>
+  <text x="812" y="27" text-anchor="end" class="mono" font-size="10" letter-spacing="0.8" fill="#475569">3-STAGE PIPELINE &#183; NO SELF-GRADING</text>
+
+  <!-- Column 01: Sample & Direct -->
+  <g>
+    <rect x="28" y="44" width="236" height="124" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+    <rect x="28" y="44" width="236" height="4" rx="2" fill="#475569"/>
+    <rect x="46" y="61" width="32" height="20" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="62" y="75" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#0F172A">01</text>
+    <!-- Grid / Sampling glyph -->
+    <g fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="228" y="63" width="7" height="7" rx="1.5"/>
+      <rect x="239" y="63" width="7" height="7" rx="1.5"/>
+      <rect x="228" y="74" width="7" height="7" rx="1.5"/>
+      <rect x="239" y="74" width="7" height="7" rx="1.5"/>
+    </g>
+    <text x="46" y="106" class="sans" font-size="15.5" font-weight="700" fill="#0F172A">Sample &amp; Direct</text>
+    <text x="46" y="127" class="mono" font-size="10.5" fill="#475569">style-catalog.yaml &#183; N=5</text>
+    <rect x="46" y="138" width="90" height="18" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="91" y="150.5" text-anchor="middle" class="mono" font-size="9.5" fill="#0F172A">Shape Brief</text>
+  </g>
+
+  <!-- Connector 01 -> 02 -->
+  <line x1="266" y1="106" x2="294" y2="106" stroke="#0284C7" stroke-width="1.75" stroke-dasharray="5 3" class="flow"/>
+  <path d="M291 100.5 L299 106 L291 111.5" fill="none" stroke="#0284C7" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Column 02: Build & V1 Gate -->
+  <g>
+    <rect x="302" y="44" width="236" height="124" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+    <rect x="302" y="44" width="236" height="4" rx="2" fill="#0284C7"/>
+    <rect x="320" y="61" width="32" height="20" rx="4" fill="#E0F2FE" stroke="#0284C7" stroke-width="1"/>
+    <text x="336" y="75" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#0369A1">02</text>
+    <!-- Shield check glyph -->
+    <g fill="none" stroke="#0284C7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M511 63 L519 66 V72 C519 76.5 515.5 79.5 511 81 C506.5 79.5 503 76.5 503 72 V66 Z"/>
+      <path d="M507.8 72 L510 74.2 L514.5 69.5"/>
+    </g>
+    <text x="320" y="106" class="sans" font-size="15.5" font-weight="700" fill="#0F172A">Build &amp; V1 Gate</text>
+    <text x="320" y="127" class="mono" font-size="10.5" fill="#475569">Compliance &#183; Audit &#183; Ledger</text>
+    <rect x="320" y="138" width="164" height="18" rx="4" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="1"/>
+    <text x="402" y="150.5" text-anchor="middle" class="mono" font-size="9.5" fill="#0369A1">deterministic &#183; 0 / 1 / 2</text>
+  </g>
+
+  <!-- Return loop on Column 02 -->
+  <path d="M480 168 V192 Q480 198 474 198 H366 Q360 198 360 192 V173" fill="none" stroke="#B45309" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <path d="M355.5 176 L360 169.5 L364.5 176" fill="none" stroke="#B45309" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="372" y="188" width="96" height="20" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="1"/>
+  <text x="420" y="201.5" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#92400E">exit 1: patch</text>
+
+  <!-- Connector 02 -> 03 -->
+  <line x1="540" y1="106" x2="568" y2="106" stroke="#059669" stroke-width="1.75" stroke-dasharray="5 3" class="flow"/>
+  <path d="M565 100.5 L573 106 L565 111.5" fill="none" stroke="#059669" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Column 03: Isolate & Release -->
+  <g>
+    <rect x="576" y="44" width="236" height="124" rx="8" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.25"/>
+    <rect x="576" y="44" width="236" height="4" rx="2" fill="#059669"/>
+    <rect x="594" y="61" width="32" height="20" rx="4" fill="#FFFFFF" stroke="#059669" stroke-width="1"/>
+    <text x="610" y="75" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#047857">03</text>
+    <!-- Lock glyph -->
+    <g fill="none" stroke="#059669" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="777" y="71" width="14" height="10" rx="2"/>
+      <path d="M780 71 V67.5 A4 4 0 0 1 788 67.5 V71"/>
+    </g>
+    <text x="594" y="106" class="sans" font-size="15.5" font-weight="700" fill="#0F172A">Isolate &amp; Release</text>
+    <text x="594" y="127" class="mono" font-size="10.5" fill="#475569">HND-04 V2 &#183; CREA &gt;=20/30</text>
+    <rect x="594" y="138" width="144" height="18" rx="4" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1"/>
+    <text x="666" y="150.5" text-anchor="middle" class="mono" font-size="9.5" fill="#047857">record &#183; read-only V2</text>
+  </g>
+
+  <!-- Subtle Footer Annotations -->
+  <text x="28" y="202" class="mono" font-size="9.5" fill="#475569">Inputs: brief + catalog</text>
+  <text x="812" y="202" text-anchor="end" class="mono" font-size="9.5" fill="#475569">Output: 0o600 ledger + receipt</text>
+</svg>

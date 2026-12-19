@@ -1,0 +1,48 @@
+version: "1.0.0"
+patterns:
+  - id: legacy-navy-crimson-shell
+    name: "Legacy hard-coded dark navy + crimson shell (#1a1a2e + #e94560)"
+    detector_type: deterministic
+    pattern: "paired:#1a1a2e+#e94560"
+    scope:
+      - html
+      - css
+      - pptx
+    date: "2026-12-18"
+    source: "Wave 1 3-way ratification (legacy visualize/dashboard/compare/timeline/kanban boilerplate)"
+  - id: placeholder-lorem-ipsum
+    name: "Unreplaced Lorem ipsum placeholder copy"
+    detector_type: deterministic
+    pattern: "regex:(?i)\\blorem\\s+ipsum\\b"
+    scope:
+      - html
+      - css
+      - pptx
+    date: "2026-12-18"
+    source: "ui-design-research-protocol.md & Creative Visual Spec §2.4"
+  - id: generic-dark-slate-inter-clone
+    name: "Repeated dark-slate (#0F131B/#1C2027) + Inter + JetBrains Mono + #3B82F6 dashboard shell"
+    detector_type: prose_anchor
+    pattern: "Reject when rendered UI clones generic dark-slate sidebar + 4 KPI cards + table without brief-grounded justification."
+    scope:
+      - ui
+    date: "2026-12-08"
+    source: "ui-design-research-protocol.md & google-stitch-designer.md"
+  - id: uniform-bullet-slide-deck
+    name: "Templated title-plus-bullet-list slides repeated across consecutive slides"
+    detector_type: prose_anchor
+    pattern: "Pushback when consecutive slides repeat identical title+bullets skeleton or exceed 5 bullets/slide."
+    scope:
+      - deck
+    date: "2026-12-18"
+    source: "Creative Visual Spec §3.3 & presentation-creator/SKILL.md"
+  - id: purple-gradient-ai-slop
+    name: "Unrequested purple-on-white AI gradient or cookie-cutter 3-column 8px rounded card grid"
+    detector_type: prose_anchor
+    pattern: "Pushback when default AI-slop gradient or generic 3-col card grid appears without explicit brand brief grounding."
+    scope:
+      - ui
+      - deck
+      - collateral
+    date: "2026-12-18"
+    source: "Creative Visual Spec §2.4 & §4.3"

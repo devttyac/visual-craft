@@ -1,0 +1,196 @@
+version: "1.0.0"
+modalities:
+  ui:
+    layout_archetype:
+      - editorial-briefing-column
+      - master-detail-split
+      - asymmetric-bento-workbench
+      - command-palette-console
+      - swimlane-pipeline-board
+      - progressive-step-canvas
+    polarity:
+      - warm-paper-light
+      - cool-editorial-light
+      - high-contrast-ink-dark
+      - tinted-stone-light
+      - deep-forest-dark
+    typography_pairing:
+      - newsreader-plus-jakarta-jetbrains
+      - fraunces-manrope-ibm-plex-mono
+      - instrument-serif-work-sans-fira-code
+      - space-grotesk-ibm-plex-sans-mono
+      - source-serif-4-dm-sans-mono
+    chromatic_temperature:
+      - warm-ochre-charcoal-oklch
+      - deep-teal-stone-oklch
+      - cobalt-paper-terracotta-oklch
+      - forest-sage-cream-oklch
+      - obsidian-amber-chalk-oklch
+    visual_density:
+      - editorial-airy
+      - balanced-analytical
+      - dense-telemetry
+      - typographic-minimal
+  deck:
+    layout_archetype:
+      - editorial-asymmetric-split
+      - swiss-modular-grid
+      - data-first-executive-brief
+      - full-bleed-statement-rhythm
+      - timeline-architectural-flow
+    polarity:
+      - warm-paper-light
+      - crisp-gallery-white
+      - obsidian-high-contrast-dark
+      - slate-stone-light
+    typography_pairing:
+      - georgia-helvetica-neue-courier
+      - avenir-next-palatino-menlo
+      - charter-gill-sans-consolas
+      - optima-franklin-gothic-mono
+    chromatic_temperature:
+      - ink-terracotta-paper-oklch
+      - navy-brass-ivory-oklch
+      - charcoal-emerald-mist-oklch
+      - graphite-cobalt-chalk-oklch
+    visual_density:
+      - keynote-sparse
+      - executive-balanced
+      - board-analytical
+      - narrative-editorial
+  html_viz:
+    layout_archetype:
+      - three-zone-architecture
+      - minimalist-numbered-flow
+      - asymmetric-comparison-matrix
+      - radial-dependency-map
+    polarity:
+      - warm-paper-light
+      - crisp-daylight-white
+      - graphite-studio-dark
+      - muted-sand-light
+    typography_pairing:
+      - ibm-plex-sans-serif-mono
+      - dm-sans-newsreader-mono
+      - space-grotesk-public-sans-mono
+      - source-sans-3-serif-mono
+    chromatic_temperature:
+      - cobalt-amber-paper-oklch
+      - teal-coral-stone-oklch
+      - plum-sage-ivory-oklch
+      - slate-ochre-chalk-oklch
+    visual_density:
+      - structured-balanced
+      - diagram-airy
+      - analytical-compact
+      - minimal-focused
+  collateral:
+    layout_archetype:
+      - editorial-carousel-grid
+      - bold-typographic-poster
+      - split-case-study-card
+      - annotated-architecture-sheet
+    polarity:
+      - warm-paper-light
+      - crisp-gallery-white
+      - high-contrast-ink-dark
+      - warm-clay-neutral
+    typography_pairing:
+      - playfair-inter-free-mono
+      - syne-plus-jakarta-mono
+      - fraunces-work-sans-mono
+      - archivo-ibm-plex-mono
+    chromatic_temperature:
+      - ink-vermilion-cream-oklch
+      - midnight-teal-sand-oklch
+      - espresso-sage-linen-oklch
+      - slate-gold-ivory-oklch
+    visual_density:
+      - social-punchy
+      - editorial-airy
+      - balanced-visual
+      - minimal-poster
+  image:
+    composition_style:
+      - architectural-isometric-cutaway
+      - editorial-macro-still-life
+      - wide-environmental-narrative
+      - brutalist-geometric-monolith
+      - asymmetrical-diagonal-focal
+    mood_lighting:
+      - golden-hour-rim-light
+      - diffused-north-window-soft
+      - chiaroscuro-studio-spot
+      - overcast-matte-diffuse
+      - backlit-translucent-glow
+    color_temperature:
+      - warm-terracotta-ochre-ink
+      - cool-slate-verdigris-paper
+      - high-contrast-ivory-obsidian
+      - mineral-sage-copper-linen
+      - deep-cobalt-amber-chalk
+    medium_finish:
+      - medium-format-analog-grain
+      - tactile-matte-architectural-model
+      - brushed-anodized-industrial
+      - silkscreen-editorial-plate
+      - matte-ceramic-minimal
+    visual_density:
+      - singular-hero-breathing
+      - balanced-foreground-context
+      - layered-depth-rich
+      - negative-space-statement
+  gif:
+    motion_archetype:
+      - choreographed-stagger-reveal
+      - kinetic-diagram-flow
+      - terminal-vhs-walkthrough
+      - tactile-card-flip-morph
+      - spring-physics-state-shift
+    polarity:
+      - warm-paper-light
+      - crisp-gallery-white
+      - obsidian-studio-dark
+      - tinted-slate-light
+    color_temperature:
+      - ink-terracotta-paper-oklch
+      - cobalt-amber-chalk-oklch
+      - emerald-graphite-ivory-oklch
+      - espresso-vermilion-sand-oklch
+    pacing_rhythm:
+      - snappy-micro-beat
+      - elastic-overshoot-settle
+      - steady-architectural-glide
+      - punchy-step-cadence
+    visual_density:
+      - focused-single-loop
+      - annotated-flow-clean
+      - compact-telemetry-pulse
+      - minimal-type-motion
+  video:
+    motion_archetype:
+      - kinetic-type-manifesto
+      - split-screen-data-story
+      - architectural-system-zoom
+      - layered-card-sequence
+      - editorial-chapter-transition
+    polarity:
+      - warm-paper-light
+      - crisp-gallery-white
+      - high-contrast-ink-dark
+      - deep-slate-studio
+    color_temperature:
+      - ink-ochre-cream-oklch
+      - midnight-teal-chalk-oklch
+      - graphite-emerald-mist-oklch
+      - terracotta-charcoal-linen-oklch
+    pacing_rhythm:
+      - deliberate-documentary-arc
+      - rhythmic-product-launch
+      - crisp-technical-explainer
+      - contemplative-fade-hold
+    visual_density:
+      - keynote-sparse
+      - balanced-narrative
+      - structured-analytical
+      - full-bleed-minimal

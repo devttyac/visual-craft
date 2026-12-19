@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 360" width="840" height="360" role="img" aria-labelledby="ta-dark-title ta-dark-desc">
+  <title id="ta-dark-title">visual-craft trust and isolation architecture (dark mode)</title>
+  <desc id="ta-dark-desc">Three-zone landscape architecture showing Untrusted Inputs on the left entering the V1 Deterministic Boundary with three stacked guard layers in the center, and flowing into the Isolated Release zone on the right containing read-only visual-verifier, 0o600 append-only ledger, and JSON receipt. Bottom legend lists exit codes 0, 1, and 2.</desc>
+  <style>
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    @media (prefers-reduced-motion: no-preference) {
+      .flow { stroke-dasharray: 5 4; animation: ta-dash 1.8s linear infinite; }
+      @keyframes ta-dash { to { stroke-dashoffset: -18; } }
+    }
+  </style>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="840" height="360" rx="10" fill="#0B1220"/>
+
+  <!-- Eyebrow Header -->
+  <text x="24" y="25" class="mono" font-size="10" font-weight="600" letter-spacing="1.2" fill="#94A3B8">TRUST &amp; ISOLATION ARCHITECTURE</text>
+  <text x="816" y="25" text-anchor="end" class="mono" font-size="10" letter-spacing="0.8" fill="#94A3B8">FAIL-CLOSED V1 &#183; READ-ONLY V2</text>
+
+  <!-- LEFT ZONE: Untrusted Inputs (dashed trust boundary) -->
+  <g>
+    <rect x="24" y="38" width="188" height="258" rx="8" fill="#0F172A" stroke="#FBBF24" stroke-width="1.4" stroke-dasharray="5 4"/>
+    <circle cx="42" cy="59" r="3.5" fill="#FBBF24"/>
+    <text x="52" y="62.5" class="mono" font-size="10" font-weight="700" letter-spacing="0.6" fill="#FBBF24">UNTRUSTED INPUTS</text>
+    <text x="38" y="79" class="sans" font-size="10.5" fill="#94A3B8">Parsed strictly as data</text>
+
+    <!-- 5 Input Rows -->
+    <rect x="38" y="92" width="160" height="34" rx="5" fill="#131D31" stroke="#23334D" stroke-width="1"/>
+    <text x="50" y="113" class="mono" font-size="11" font-weight="600" fill="#E2E8F0">HTML / CSS</text>
+    <text x="186" y="113" text-anchor="end" class="mono" font-size="9" fill="#94A3B8">web</text>
+
+    <rect x="38" y="132" width="160" height="34" rx="5" fill="#131D31" stroke="#23334D" stroke-width="1"/>
+    <text x="50" y="153" class="mono" font-size="11" font-weight="600" fill="#E2E8F0">.pptx OOXML</text>
+    <text x="186" y="153" text-anchor="end" class="mono" font-size="9" fill="#94A3B8">deck</text>
+
+    <rect x="38" y="172" width="160" height="34" rx="5" fill="#131D31" stroke="#23334D" stroke-width="1"/>
+    <text x="50" y="193" class="mono" font-size="11" font-weight="600" fill="#E2E8F0">DESIGN.md</text>
+    <text x="186" y="193" text-anchor="end" class="mono" font-size="9" fill="#94A3B8">tokens</text>
+
+    <rect x="38" y="212" width="160" height="34" rx="5" fill="#131D31" stroke="#23334D" stroke-width="1"/>
+    <text x="50" y="233" class="sans" font-size="11" font-weight="600" fill="#E2E8F0">Creative Briefs</text>
+    <text x="186" y="233" text-anchor="end" class="mono" font-size="9" fill="#94A3B8">text</text>
+
+    <rect x="38" y="252" width="160" height="34" rx="5" fill="#131D31" stroke="#23334D" stroke-width="1"/>
+    <text x="50" y="273" class="sans" font-size="11" font-weight="600" fill="#E2E8F0">Raster / Media</text>
+    <text x="186" y="273" text-anchor="end" class="mono" font-size="9" fill="#94A3B8">assets</text>
+  </g>
+
+  <!-- Connector Left -> Center -->
+  <line x1="214" y1="167" x2="236" y2="167" stroke="#38BDF8" stroke-width="1.75" class="flow"/>
+  <path d="M233 161.5 L241 167 L233 172.5" fill="none" stroke="#38BDF8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- CENTER ZONE: V1 Deterministic Boundary -->
+  <g>
+    <rect x="244" y="38" width="308" height="258" rx="8" fill="#131D31" stroke="#38BDF8" stroke-width="1.4"/>
+    <text x="260" y="62.5" class="mono" font-size="10" font-weight="700" letter-spacing="0.6" fill="#38BDF8">V1 DETERMINISTIC BOUNDARY</text>
+    <rect x="478" y="49" width="58" height="18" rx="4" fill="#0C2438" stroke="#38BDF8" stroke-width="0.9"/>
+    <text x="507" y="61" text-anchor="middle" class="mono" font-size="8.5" font-weight="700" fill="#38BDF8">NO LLM</text>
+
+    <!-- Layer 01 -->
+    <rect x="260" y="82" width="276" height="60" rx="6" fill="#0B1220" stroke="#23334D" stroke-width="1.1"/>
+    <rect x="272" y="96" width="28" height="22" rx="4" fill="#0C2438" stroke="#38BDF8" stroke-width="0.9"/>
+    <text x="286" y="110.5" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#38BDF8">01</text>
+    <text x="310" y="107" class="sans" font-size="12.5" font-weight="700" fill="#E2E8F0">Path / OOXML / SSRF Guards</text>
+    <text x="310" y="126" class="mono" font-size="9.5" fill="#94A3B8">Symlink, zip-bomb &amp; URL blocks</text>
+
+    <!-- Arrow 01 -> 02 -->
+    <line x1="398" y1="142" x2="398" y2="150" stroke="#64748B" stroke-width="1.4"/>
+    <path d="M394 147 L398 152 L402 147" fill="none" stroke="#64748B" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Layer 02 -->
+    <rect x="260" y="152" width="276" height="60" rx="6" fill="#0B1220" stroke="#23334D" stroke-width="1.1"/>
+    <rect x="272" y="166" width="28" height="22" rx="4" fill="#0C2438" stroke="#38BDF8" stroke-width="0.9"/>
+    <text x="286" y="180.5" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#38BDF8">02</text>
+    <text x="310" y="177" class="sans" font-size="12" font-weight="700" fill="#E2E8F0">Compliance &amp; Perception Gates</text>
+    <text x="310" y="196" class="mono" font-size="9.5" fill="#94A3B8">WCAG &#183; anti-slop &#183; exit 0 / 1 / 2</text>
+
+    <!-- Arrow 02 -> 03 -->
+    <line x1="398" y1="212" x2="398" y2="220" stroke="#64748B" stroke-width="1.4"/>
+    <path d="M394 217 L398 222 L402 217" fill="none" stroke="#64748B" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Layer 03 -->
+    <rect x="260" y="222" width="276" height="60" rx="6" fill="#0B1220" stroke="#23334D" stroke-width="1.1"/>
+    <rect x="272" y="236" width="28" height="22" rx="4" fill="#0C2438" stroke="#38BDF8" stroke-width="0.9"/>
+    <text x="286" y="250.5" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#38BDF8">03</text>
+    <text x="310" y="247" class="sans" font-size="12.5" font-weight="700" fill="#E2E8F0">StruQ HND-04 4-Item Fence</text>
+    <text x="310" y="266" class="mono" font-size="9.5" fill="#94A3B8">Structured data-only V2 handoff</text>
+  </g>
+
+  <!-- Connector Center -> Right -->
+  <line x1="554" y1="167" x2="576" y2="167" stroke="#34D399" stroke-width="1.75" class="flow"/>
+  <path d="M573 161.5 L581 167 L573 172.5" fill="none" stroke="#34D399" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- RIGHT ZONE: Isolated Release -->
+  <g>
+    <rect x="584" y="38" width="232" height="258" rx="8" fill="#0D2220" stroke="#34D399" stroke-width="1.4"/>
+    <text x="600" y="62.5" class="mono" font-size="10" font-weight="700" letter-spacing="0.6" fill="#34D399">ISOLATED RELEASE</text>
+
+    <!-- Block A: visual-verifier -->
+    <rect x="600" y="82" width="200" height="58" rx="6" fill="#131D31" stroke="#1E4D42" stroke-width="1.1"/>
+    <text x="700" y="106" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#E2E8F0">visual-verifier (V2)</text>
+    <text x="700" y="125" text-anchor="middle" class="sans" font-size="10" fill="#94A3B8">Read-only &#183; no prompts or diffs</text>
+
+    <!-- APPROVE transition -->
+    <line x1="700" y1="140" x2="700" y2="168" stroke="#34D399" stroke-width="1.5"/>
+    <path d="M695.5 163.5 L700 169.5 L704.5 163.5" fill="none" stroke="#34D399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="665" y="145" width="70" height="17" rx="8.5" fill="#0D2824" stroke="#34D399" stroke-width="1"/>
+    <text x="700" y="156.8" text-anchor="middle" class="mono" font-size="8.5" font-weight="700" fill="#34D399">APPROVE</text>
+
+    <!-- Block B: Append-Only Ledger -->
+    <rect x="600" y="172" width="200" height="54" rx="6" fill="#131D31" stroke="#1E4D42" stroke-width="1.1"/>
+    <text x="700" y="194" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#E2E8F0">0o600 Ledger</text>
+    <text x="700" y="212" text-anchor="middle" class="mono" font-size="9.5" fill="#94A3B8">Append-only &#183; SHA-256 + dHash</text>
+
+    <!-- Connector B -> C -->
+    <line x1="700" y1="226" x2="700" y2="236" stroke="#34D399" stroke-width="1.4"/>
+
+    <!-- Block C: JSON Receipt -->
+    <rect x="600" y="236" width="200" height="46" rx="6" fill="#131D31" stroke="#1E4D42" stroke-width="1.1"/>
+    <text x="700" y="256" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#E2E8F0">JSON Receipt</text>
+    <text x="700" y="272" text-anchor="middle" class="mono" font-size="9.5" fill="#34D399">CREA &gt;= 20/30 &#183; release record</text>
+  </g>
+
+  <!-- Bottom Legend / Status Bar -->
+  <g>
+    <rect x="24" y="312" width="792" height="32" rx="6" fill="#131D31" stroke="#23334D" stroke-width="1"/>
+    <!-- exit 0 -->
+    <circle cx="48" cy="328" r="4" fill="#34D399"/>
+    <text x="60" y="331.5" class="mono" font-size="10.5" fill="#E2E8F0"><tspan font-weight="700" fill="#34D399">exit 0:</tspan> PASS -&gt; V2</text>
+    <line x1="274" y1="319" x2="274" y2="337" stroke="#23334D" stroke-width="1"/>
+    <!-- exit 1 -->
+    <circle cx="300" cy="328" r="4" fill="#F87171"/>
+    <text x="312" y="331.5" class="mono" font-size="10.5" fill="#E2E8F0"><tspan font-weight="700" fill="#F87171">exit 1:</tspan> fail-closed</text>
+    <line x1="518" y1="319" x2="518" y2="337" stroke="#23334D" stroke-width="1"/>
+    <!-- exit 2 -->
+    <circle cx="544" cy="328" r="4" fill="#FBBF24"/>
+    <text x="556" y="331.5" class="mono" font-size="10.5" fill="#E2E8F0"><tspan font-weight="700" fill="#FBBF24">exit 2:</tspan> WARN -&gt; V2 adjudicate</text>
+  </g>
+</svg>

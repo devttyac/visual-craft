@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "visual-craft"
+version = "1.0.0"
+description = "Closed-loop visual quality, design compliance, perceptual auditing, and style diversity CLI with portable Agent Skill specs."
+license = "MIT"
+authors = [{name = "Aaron Chan"}]
+requires-python = ">=3.11"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "PyYAML>=6.0",
+    "Pillow>=10.0",
+    "python-pptx>=1.0",
+    "lxml>=5.0",
+]
+
+[project.optional-dependencies]
+chromium = ["playwright>=1.45"]
+dev = ["pytest>=8.0"]
+all = ["playwright>=1.45", "pytest>=8.0"]
+
+[project.scripts]
+visual-craft = "visual_craft.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+visual_craft = ["data/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

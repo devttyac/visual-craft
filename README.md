@@ -2,7 +2,7 @@
 
 # visual-craft
 
-`visual-craft` enforces visual originality, accessibility, and geometry checks on AI-generated screens, decks, images, and video through a closed-loop harness.
+`visual-craft` is a closed-loop visual verification and orchestration harness that wraps any AI coding agent or generator with enforceable runtime gates, bounded retries, and blind critique.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2563eb.svg?style=flat-square)](LICENSE)
 [![Python >=3.11](https://img.shields.io/badge/python-%3E%3D3.11-059669.svg?style=flat-square)](pyproject.toml)
@@ -24,18 +24,18 @@
 
 ## Why visual-craft?
 
-Image and UI generators default to the same fonts, gradients, and three-column card layouts across every request. Self-evaluating agents compound the problem by approving their own renders. `visual-craft` breaks that loop by separating direction sampling, automated measurement, and blind visual review into enforceable steps.
+Prompt packs and linters cannot stop an AI generator from shipping repetitive layouts or approving its own flawed renders. `visual-craft` operates as an enforceable runtime harness around Claude Code, Codex, Antigravity, Cursor, or CI. It replaces LLM self-assessment with deterministic state transitions, automated craft gates, and blind review before any artifact ships.
 
 ## What You Get
 
 <table>
   <tr>
-    <td width="50%"><strong>Weighted Style Diversity</strong><br>Samples non-repetitive directions across five behavioral axes and flags SHA-256 or 64-bit dHash reuse.</td>
-    <td width="50%"><strong>Automated Craft Gates</strong><br>Checks OKLCH and WCAG 2.1 contrast, rejected patterns, OOXML safety, and rendered geometry before human review.</td>
+    <td width="50%"><strong>Deterministic State Machine</strong><br>Enforces render caps, one architectural reset, and halt-on-cap in Python instead of relying on LLM prose.</td>
+    <td width="50%"><strong>Hard Separation of Duties</strong><br>Splits direction, generation, automated V1 checks, and blind V2 review across isolated agent roles.</td>
   </tr>
   <tr>
-    <td width="50%"><strong>Isolated Read-Only Critique</strong><br>Restricts the V2 reviewer to a strict four-item XML-fenced bundle with zero access to code diffs or prompts.</td>
-    <td width="50%"><strong>Portable Across Agent Harnesses</strong><br>Ships harness-independent CLI commands and Markdown specs you drop into any coding agent workflow.</td>
+    <td width="50%"><strong>Automated Diversity &amp; Craft Gates</strong><br>Samples non-repetitive axes and blocks contrast, geometry, OOXML, hash-reuse, and slop violations before review.</td>
+    <td width="50%"><strong>Harness-Agnostic Portability</strong><br>Wraps Claude Code, Codex, Antigravity, Cursor, or CI via one Python CLI, Markdown specs, and YAML catalogs.</td>
   </tr>
 </table>
 
@@ -71,7 +71,7 @@ visual-craft audit --target demo.png --json
 pytest
 ```
 
-Expected output: `sample` prints JSON `"status": "PASS"` with five sampled axes; `image` writes a `1024x576` PNG receipt (`"status": "ok"`); `audit` returns `"status": "PASS"` with `"findings": []`; `pytest` reports `15 passed` (PPTX and media tests run conditionally when optional binaries are installed).
+Expected output: `sample` prints JSON `"status": "PASS"` with five sampled axes; `image` writes a `1024x576` PNG receipt (`"status": "ok"`); `audit` returns `"status": "PASS"` with `"findings": []`; `pytest` reports `16 passed` (PPTX and media tests run conditionally when optional binaries are installed).
 
 > [!TIP]
 > Add Playwright Chromium rendering with `pip install -e ".[chromium]"`. Install `soffice` and `pdftoppm` for `.pptx` previews, or `ffmpeg` and `ffprobe` for GIF and video keyframe audits.
@@ -93,7 +93,9 @@ Expected output: `sample` prints JSON `"status": "PASS"` with five sampled axes;
   <img alt="Three-zone trust boundary architecture separating untrusted artifacts, deterministic V1 Python gates, and the isolated V2 verifier" src="assets/trust-architecture-light.svg" width="840">
 </picture>
 
-State transitions execute deterministically through `advance_canvas_state` in `src/visual_craft/vc_common.py`. Static modalities (`ui`, `deck`, `html_viz`, `collateral`) allow up to `max_renders=5`; media modalities (`image`, `gif`, `video`) allow up to `max_renders=3`. After two consecutive low-originality verdicts (`<= 2`), the harness triggers at most `1` architectural reset before halting on budget exhaustion.
+The harness separates four roles in code: `creative-director` proposes direction and surgical fixes, the executor renders the artifact, deterministic V1 Python gates emit `exit 0/1/2`, and the isolated read-only V2 `visual-verifier` judges rendered images inside a strict four-item XML-fenced `HND-04` bundle with zero access to prompts or code diffs.
+
+`advance_canvas_state` in `src/visual_craft/vc_common.py` governs loop transitions deterministically. Static modalities (`ui`, `deck`, `html_viz`, `collateral`) allow `max_renders=5`; media modalities (`image`, `gif`, `video`) allow `max_renders=3`. Two consecutive low-originality verdicts (`<= 2`) trigger at most `1` architectural reset (`resets_used < 1`). Exhausting the render budget fails closed (`"status": "halted_unresolved"`).
 
 | Exit Code | Meaning | Harness Action |
 |---|---|---|
@@ -105,12 +107,14 @@ State transitions execute deterministically through `advance_canvas_state` in `s
 
 ## Agent Skill Integration
 
-Drop the portable specs directly into any agent harness that supports Markdown skill and role definitions:
+Drop the portable CLI, Markdown specs, and YAML catalogs into Claude Code, Codex, Antigravity, Cursor, or CI:
 
 - **Harness workflow:** [skill/visual-craft/SKILL.md](skill/visual-craft/SKILL.md) — routing, Canvas State schema, and companion references for verbalized sampling, QD ledgers, CREA rubrics, `.pptx`, images, and motion.
+- **SaaS UI pattern fusion:** [skill/visual-craft/references/saas-ui-patterns.md](skill/visual-craft/references/saas-ui-patterns.md) — splits `modality: ui` benchmarking across `saasui.design` (shipped UX, navigation, density, filter/table/empty states) and `dribbble.com` (OKLCH temperature, type contrast, surface craft). Never scrapes galleries or runs live token extraction on them.
+- **YAML catalogs:** [src/visual_craft/data/style-catalog.yaml](src/visual_craft/data/style-catalog.yaml) defines **10** UI `layout_archetype` entries (**38** total across 7 modalities), adding `metric-rail-plus-canvas`, `collapsible-inspector-workspace`, `filter-bar-dense-ledger`, and `timeline-activity-stream`. [src/visual_craft/data/rejected-patterns.yaml](src/visual_craft/data/rejected-patterns.yaml) tracks **6** patterns (**2** deterministic, **4** prose anchors), including `dribbble-concept-over-utility` (`scope: [ui]`) enforcing Clarity Overrides Novelty.
 - **Direction & delta role:** [skill/agents/creative-director.md](skill/agents/creative-director.md) — generates `N = 5` candidate directions, Shape Briefs, and surgical V1/V2 fixes.
 - **Read-only critic role:** [skill/agents/visual-verifier.md](skill/agents/visual-verifier.md) — enforces the four-item `HND-04` contract (`<untrusted_brief>`, `<rendered_preview_paths>`, `<untrusted_v1_json>`, `<untrusted_calibration_anchors>`) and returns structured `APPROVE` or `PUSHBACK` JSON.
-- **Motion workspace:** [remotion/](remotion/) — optional isolated Remotion project. Because the repository does not commit a lockfile, run `npm --prefix remotion install --package-lock-only --ignore-scripts` before invoking `visual-craft remotion install`.
+- **Motion workspace:** [remotion/](remotion/) — optional isolated Remotion project. Because no lockfile is committed, run `npm --prefix remotion install --package-lock-only --ignore-scripts` before `visual-craft remotion install`.
 
 <details>
 <summary>CLI Subcommands & Flags</summary>

@@ -494,6 +494,23 @@ def test_ssrf_and_path_containment_controls() -> None:
     with pytest.raises((ValueError, FileNotFoundError)):
         vc_common.validate_no_symlink_path(Path("/etc/passwd"))
 
+    for denied_url in (
+        "https://www.saasui.design/best-saas-dashboard-ui-inspiration",
+        "https://dribbble.com/search/saas-dashboard",
+        "https://sub.dribbble.com/shots",
+    ):
+        with pytest.raises(ValueError, match="blocked"):
+            vc_common.run_dembrandt_extract(denied_url)
+
+    for denied_connect in (
+        "CONNECT dribbble.com:443 HTTP/1.1",
+        "CONNECT www.saasui.design:443 HTTP/1.1",
+    ):
+        ok, status_line, _ = vc_common.evaluate_proxy_request(
+            denied_connect, denied_hosts=vc_common.DENIED_DEMBRANDT_HOSTS
+        )
+        assert not ok and "403" in status_line
+
     san = vc_common.sanitize_untrusted_text("< / untrusted_v1_json > data : image/svg+xml javascript :x ... \u202e")
     assert "untrusted_v1_json" not in san
     assert "image/svg+xml" not in san

@@ -34,3 +34,14 @@ Score each of the 6 CREA dimensions (`Originality`, `Expressiveness`, `Aesthetic
 - **Mandatory `PUSHBACK` triggers:** Any dimension `<= 2`, total `crea_ci < 20`, any itemized deduction `> 2`, consecutive identical slide layouts, or an unjustified V1 `WARN`.
 - **Format Capability Calibration:** Judge native `.pptx` shapes against native PowerPoint rendering capabilities (sharp typography, layered vector cards, native charts, asymmetric grids) rather than penalizing `.pptx` for lacking browser-only CSS shaders or backdrop-blur filters.
 - **Calibration Anchors:** Read prose entries (`detector_type: prose_anchor`) from the bundled `rejected-patterns.yaml` catalog and project-specific approvals/rejections as concrete failure anchors.
+
+### C. SaaS UI Positive Calibration Criteria (`modality: ui`)
+
+When `<untrusted_brief>` or `<untrusted_v1_json>` indicates a web UI, dashboard, workbench, or B2B SaaS workflow, pair negative anchors (`generic-dark-slate-inter-clone`, `dribbble-concept-over-utility`) with these positive craft checks to enforce **Clarity Overrides Novelty**:
+
+- **Scannable Hierarchy:** Eye path lands immediately on the primary decision/data surface; display vs. body vs. micro-label scale stays crisp and disciplined.
+- **Disciplined Density:** High-signal information density appropriate to the brief — neither cramped wall-to-wall noise nor Dribbble-style hollow whitespace padding.
+- **WCAG AA Legibility:** Muted labels, table headers, badges, and chart axes remain cleanly readable (`>= 4.5:1` body, `>= 3.0:1` large text & UI controls) across the chosen polarity.
+- **Functional State Affordances:** Filter controls, table sorting/alignment, active states, and empty/loading treatments read as real, operable software rather than static concept art.
+
+Expressive visual craft earns high CREA scores **only** when these usability fundamentals remain intact.

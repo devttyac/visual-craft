@@ -33,6 +33,7 @@ BREAKOUT_RE = re.compile(
 
 _SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
+DENIED_DEMBRANDT_HOSTS = frozenset({"saasui.design", "dribbble.com"})
 _IPV6_DISALLOWED_NETS = (
     ipaddress.ip_network("64:ff9b::/96"),
     ipaddress.ip_network("64:ff9b:1::/48"),
@@ -487,8 +488,19 @@ def build_hnd04_bundle(
     return bundle
 
 
-def evaluate_proxy_request(req_line: str) -> Tuple[bool, str, List[Tuple[int, int, int, str, Any]]]:
-    """Validate an HTTP proxy request line (CONNECT :443 public IPs only)."""
+def _is_denied_host(host: str, denied_hosts: Optional[frozenset[str]]) -> bool:
+    if not denied_hosts:
+        return False
+    norm = host.strip().strip("[]").rstrip(".").lower()
+    return any(norm == denied or norm.endswith(f".{denied}") for denied in denied_hosts)
+
+
+def evaluate_proxy_request(
+    req_line: str,
+    *,
+    denied_hosts: Optional[frozenset[str]] = None,
+) -> Tuple[bool, str, List[Tuple[int, int, int, str, Any]]]:
+    """Validate an HTTP proxy request line (CONNECT :443 public IPs only, optional host denylist)."""
     parts = req_line.strip().split()
     if len(parts) != 3 or parts[0].upper() != "CONNECT":
         return False, "HTTP/1.1 403 Forbidden", []
@@ -501,6 +513,8 @@ def evaluate_proxy_request(req_line: str) -> Tuple[bool, str, List[Tuple[int, in
         if not sep:
             host_part, port_part = authority, ""
     if port_part != "443":
+        return False, "HTTP/1.1 403 Forbidden", []
+    if _is_denied_host(host_part, denied_hosts):
         return False, "HTTP/1.1 403 Forbidden", []
     try:
         infos = _resolve_validated_public_targets(host_part, 443)
@@ -522,7 +536,8 @@ class _SSRFProxyHandler(socketserver.BaseRequestHandler):
             buf += chunk
         header_block = buf.split(b"\r\n\r\n", 1)[0].decode("latin-1", errors="replace")
         req_line = header_block.split("\r\n", 1)[0].strip()
-        allowed, status_line, infos = evaluate_proxy_request(req_line)
+        denied = getattr(self.server, "denied_hosts", None)
+        allowed, status_line, infos = evaluate_proxy_request(req_line, denied_hosts=denied)
         if not allowed:
             self.request.sendall(f"{status_line}\r\nConnection: close\r\n\r\n".encode("latin-1"))
             return
@@ -571,9 +586,13 @@ class _SSRFValidatingProxy(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
 
 
-def start_ssrf_proxy() -> Tuple[_SSRFValidatingProxy, threading.Thread, int]:
+def start_ssrf_proxy(
+    *,
+    denied_hosts: Optional[frozenset[str]] = None,
+) -> Tuple[_SSRFValidatingProxy, threading.Thread, int]:
     """Start a loopback CONNECT-443 SSRF-validating proxy and return (server, thread, port)."""
     server = _SSRFValidatingProxy(("127.0.0.1", 0), _SSRFProxyHandler)
+    server.denied_hosts = denied_hosts  # type: ignore[attr-defined]
     port = int(server.server_address[1])
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -581,9 +600,12 @@ def start_ssrf_proxy() -> Tuple[_SSRFValidatingProxy, threading.Thread, int]:
 
 
 def run_dembrandt_extract(url: str) -> str:
-    """Validate public HTTPS URL, enforce CONNECT-443 SSRF proxy, run dembrandt with minimal env."""
+    """Validate public HTTPS URL, enforce gallery denylist and CONNECT-443 SSRF proxy, run dembrandt with minimal env."""
     safe_url = validate_public_https_url(url)
-    server, thread, port = start_ssrf_proxy()
+    host = (urllib.parse.urlparse(safe_url).hostname or "").rstrip(".").lower()
+    if _is_denied_host(host, DENIED_DEMBRANDT_HOSTS):
+        raise ValueError(f"Gallery/aggregator host blocked from token extraction: {host}")
+    server, thread, port = start_ssrf_proxy(denied_hosts=DENIED_DEMBRANDT_HOSTS)
     proxy_url = f"http://127.0.0.1:{port}"
     with tempfile.TemporaryDirectory(prefix="vc_dembrandt_") as home_tmp:
         path_parts = [os.environ.get("PATH", ""), "/usr/local/bin", "/usr/bin", "/bin"]

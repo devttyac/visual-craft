@@ -5,7 +5,7 @@ All notable changes to `visual-craft` are documented in this file.
 ## [Unreleased]
 
 ### Added
-- Split-role SaaS UI benchmarking reference (`skill/visual-craft/references/saas-ui-patterns.md`) fusing `saasui.design` (shipped product UX/IA) with `dribbble.com` (expressive visual craft), wired into `SKILL.md`, `creative-director.md`, and `visual-verifier.md`.
+- Split-role SaaS UI benchmarking reference (`skill/visual-craft/references/saas-ui-patterns.md`) fusing `saasui.design` (shipped product UX/IA) with `dribbble.com` (expressive visual craft), wired into `SKILL.md` and `creative-director.md`, while `visual-verifier.md` uses `crea-rubric.md` Section C with explicit no-network prohibition.
 - Four shipped SaaS dashboard `layout_archetype` entries in `src/visual_craft/data/style-catalog.yaml` (`metric-rail-plus-canvas`, `collapsible-inspector-workspace`, `filter-bar-dense-ledger`, `timeline-activity-stream`).
 - `dribbble-concept-over-utility` prose calibration anchor in `src/visual_craft/data/rejected-patterns.yaml` to reinforce Clarity Overrides Novelty in V2 review.
 

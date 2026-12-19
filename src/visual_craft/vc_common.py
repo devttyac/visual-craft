@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 BREAKOUT_RE = re.compile(
     r"(?:---|<!--|-->|(?:^|\s)\.\.\.(?=\s|$)|"
-    r"<\s*/?\s*(?:script|iframe|frame|object|embed|applet|base|meta|link|style|svg|img|system|developer|tool_call|rendered_preview_paths|untrusted_[a-z0-9_]*)\b|"
+    r"<\s*/?\s*(?:script|iframe|frame|object|embed|applet|base|meta|link|style|svg|img|system|developer|tool_call|rendered_preview_paths|untrusted_[a-z0-9_]*)\b[^>\n]*>?|"
     r"(?:on[a-z_]+|srcdoc)\s*=|(?:java|vb)script\s*:|data\s*:\s*(?:text/html|image/svg\+xml))",
     re.IGNORECASE,
 )

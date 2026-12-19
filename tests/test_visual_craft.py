@@ -822,7 +822,7 @@ def test_clean_room_hygiene_zero_internal_references() -> None:
         r"about-me\.md|my-voice\.md|my-rules\.md|LinkedInPost|/Users/aaronchan",
     )
     scan_paths: List[Path] = []
-    for rel in ("src", "skill", "remotion", "examples", "pyproject.toml", "SECURITY.md", "CHANGELOG.md"):
+    for rel in ("src", "skill", "remotion", "examples", "pyproject.toml", "SECURITY.md", "CHANGELOG.md", "README.md"):
         p = REPO_ROOT / rel
         if p.is_file():
             scan_paths.append(p)

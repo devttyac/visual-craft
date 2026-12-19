@@ -7,7 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-2563eb.svg?style=flat-square)](LICENSE)
 [![Python >=3.11](https://img.shields.io/badge/python-%3E%3D3.11-059669.svg?style=flat-square)](pyproject.toml)
 
-[Quick Start](#quick-start) · [Architecture](#architecture--trust-boundaries) · [Agent Skill](#agent-skill-integration) · [Security](SECURITY.md)
+[Requirements](#requirements--dependencies) · [Quick Start](#quick-start) · [Architecture](#architecture--trust-boundaries) · [Agent Skill](#agent-skill-integration) · [Security](SECURITY.md)
 
 <br>
 
@@ -38,6 +38,21 @@ Image and UI generators default to the same fonts, gradients, and three-column c
     <td width="50%"><strong>Portable Across Agent Harnesses</strong><br>Ships harness-independent CLI commands and Markdown specs you drop into any coding agent workflow.</td>
   </tr>
 </table>
+
+## Requirements & Dependencies
+
+**Core (Required):** Python `>=3.11`. Running `pip install -e .` installs `PyYAML>=6.0`, `Pillow>=10.0`, `python-pptx>=1.0`, and `lxml>=5.0` automatically. Running `pip install -e ".[dev]"` adds `pytest>=8.0`.
+
+**Optional by Modality / Feature:**
+
+| Feature / Modality | Requirement / Install |
+|---|---|
+| HTML/UI screenshots | `pip install -e ".[chromium]"` and `playwright install chromium` |
+| `.pptx` slide rendering | LibreOffice (`soffice`) + Poppler (`pdftoppm`): `brew install --cask libreoffice && brew install poppler` (macOS) or `sudo apt install libreoffice poppler-utils` (Debian/Ubuntu) |
+| GIF / Video auditing | `ffmpeg` + `ffprobe`: `brew install ffmpeg` (macOS) or `sudo apt install ffmpeg` (Debian/Ubuntu) |
+| Remotion motion rendering | Node.js + `npm`. Generate a lockfile first with `npm --prefix remotion install --package-lock-only --ignore-scripts`, then run `visual-craft remotion install` |
+| Live image generation | `GEMINI_API_KEY` (`--provider gemini`) or loopback proxy `VISUAL_CRAFT_IMAGE_PROXY_URL` (`--provider http-proxy`); `--provider mock` runs offline with zero credentials |
+| Isolated V2 critique (`visual-verifier`) | Any vision-capable agent harness (Claude Code, Codex, Antigravity, Cursor) or multimodal LLM API using `skill/agents/visual-verifier.md` and `build_hnd04_bundle(...)` |
 
 ## Quick Start
 
@@ -122,18 +137,6 @@ Drop the portable specs directly into any agent harness that supports Markdown s
 | `VISUAL_CRAFT_CHROMIUM_PY` | Current Python env | Override Python interpreter used for Playwright Chromium |
 | `VISUAL_CRAFT_REMOTION_DIR` | `./remotion` | Override isolated Remotion workspace path |
 | `VISUAL_CRAFT_REMOTION_BROWSER` | Playwright cache / system | Override Chromium executable path for Remotion renders |
-
-</details>
-
-<details>
-<summary>Optional System Binaries & Remotion Workspace</summary>
-
-| Dependency | Install Method | Unlocked Capability |
-|---|---|---|
-| `playwright` | `pip install -e ".[chromium]"` | Headless Chromium desktop and mobile HTML capture |
-| `soffice` + `pdftoppm` | LibreOffice + Poppler | Native `.pptx` to PNG slide rendering and visual audit |
-| `ffmpeg` + `ffprobe` | System package manager | GIF/MP4/WebM metadata probing and 6-frame `keyframes.png` extraction |
-| Node.js / `npm` + lockfile | `npm --prefix remotion install --package-lock-only --ignore-scripts` | Isolated `visual-craft remotion install` and `render` commands |
 
 </details>
 

@@ -46,3 +46,11 @@ patterns:
       - collateral
     date: "2026-12-18"
     source: "Creative Visual Spec §2.4 & §4.3"
+  - id: dribbble-concept-over-utility
+    name: "Dribbble-style concept ornament displacing functional SaaS usability"
+    detector_type: prose_anchor
+    pattern: "Pushback when decorative glassmorphism, oversized empty-padding KPI cards, low-contrast muted labels, or ornamental widgets displace real data density, scannability, or functional filter/table/empty states."
+    scope:
+      - ui
+    date: "2026-12-19"
+    source: "skill/visual-craft/references/saas-ui-patterns.md"

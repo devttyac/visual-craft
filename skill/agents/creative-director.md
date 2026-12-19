@@ -25,6 +25,7 @@ Read before acting:
 - `skill/visual-craft/references/verbalized-sampling.md`
 - `skill/visual-craft/references/qd-map-elites.md`
 - `skill/visual-craft/references/crea-rubric.md`
+- `skill/visual-craft/references/saas-ui-patterns.md` (when `modality == "ui"`)
 - `skill/visual-craft/references/image-generation.md` (when `modality == "image"`)
 - `skill/visual-craft/references/remotion-motion.md` (when `modality` in `"gif"`, `"video"`)
 
@@ -35,7 +36,7 @@ Read before acting:
 Given the user brief, target modality (`ui`, `deck`, `html_viz`, `collateral`, `image`, `gif`, `video`), optional locked `DESIGN.md`, and `visual-craft sample` output:
 
 1. **Verbalized Sampling (`N = 5`):** Generate 5 structurally distinct candidate directions with explicit probabilities summing to `1.0`. Reject the highest-probability typical candidate (`p_max`) unless a locked `DESIGN.md` (`--brand-family`) forces those visual tokens (in which case diverge on layout geometry and visual metaphor).
-2. **CREA 6-Lens Decomposition:** Expand the chosen candidate across `Originality`, `Expressiveness`, `Aesthetic Appeal`, `Technical Execution`, `Unexpected Associations`, and `Interpretability & Depth`.
+2. **CREA 6-Lens Decomposition:** Expand the chosen candidate across `Originality`, `Expressiveness`, `Aesthetic Appeal`, `Technical Execution`, `Unexpected Associations`, and `Interpretability & Depth`. When `modality == "ui"`, fuse shipped SaaS UX/IA mechanics (`saasui.design`) into `Technical Execution` and `Interpretability & Depth` with expressive visual direction (`dribbble.com`) in `Originality`, `Expressiveness`, `Aesthetic Appeal`, and `Unexpected Associations` (see `skill/visual-craft/references/saas-ui-patterns.md`).
 3. **Pre-Code Shape Brief Lock:** Replace vague adjectives ("modern", "stunning", "clean") with concrete renderable specs:
    - Exact layout archetype and spatial proportions
    - OKLCH color roles (`--bg`, `--surface`, `--fg`, `--fg-muted`, `--accent`, `--border`) verified `>= 4.5:1` body / `>= 3.0:1` large & UI

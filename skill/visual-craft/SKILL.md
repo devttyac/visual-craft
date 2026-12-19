@@ -23,6 +23,7 @@ This skill is harness-independent and uses the standalone `visual-craft` Python 
 - **Probabilistic Ideation:** [references/verbalized-sampling.md](references/verbalized-sampling.md) — `N = 5` candidate branching & typicality rejection.
 - **Quality-Diversity & Ledger:** [references/qd-map-elites.md](references/qd-map-elites.md) — 5 behavioral axes, brand-family exemption, and clarity-overrides-novelty rule.
 - **CREA Contrastive Ideation & Rubric:** [references/crea-rubric.md](references/crea-rubric.md) — 6-lens fusion (A2) & 6-principle Art Critic (`CI <= 30`).
+- **SaaS UI Pattern Fusion:** [references/saas-ui-patterns.md](references/saas-ui-patterns.md) — split-role `saasui.design` (shipped UX/IA) + `dribbble.com` (visual craft) benchmarking and calibration.
 - **Native Editable PowerPoint:** [references/pptx-native.md](references/pptx-native.md) — `python-pptx` bespoke slide geometry + `soffice`/`pdftoppm` rendering.
 - **Text-to-Image Generation:** [references/image-generation.md](references/image-generation.md) — pluggable image providers (`gemini`, `http-proxy`, `mock`) and V1 raster gates.
 - **Motion, GIFs & Video:** [references/remotion-motion.md](references/remotion-motion.md) — optional isolated `remotion/` workspace, `vhs`, two-pass `ffmpeg` GIFs, and 6-frame `keyframes.png` audits.

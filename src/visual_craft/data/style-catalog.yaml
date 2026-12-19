@@ -8,6 +8,10 @@ modalities:
       - command-palette-console
       - swimlane-pipeline-board
       - progressive-step-canvas
+      - metric-rail-plus-canvas
+      - collapsible-inspector-workspace
+      - filter-bar-dense-ledger
+      - timeline-activity-stream
     polarity:
       - warm-paper-light
       - cool-editorial-light

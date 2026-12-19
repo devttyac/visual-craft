@@ -7,7 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-2563eb.svg?style=flat-square)](LICENSE)
 [![Python >=3.11](https://img.shields.io/badge/python-%3E%3D3.11-059669.svg?style=flat-square)](pyproject.toml)
 
-[Requirements](#requirements--dependencies) · [Quick Start](#quick-start) · [Architecture](#architecture--trust-boundaries) · [Agent Skill](#agent-skill-integration) · [Security](SECURITY.md)
+[Requirements](#requirements--dependencies) · [Quick Start](#quick-start) · [Examples](#examples) · [Architecture](#architecture--trust-boundaries) · [Agent Skill](#agent-skill-integration) · [Security](SECURITY.md)
 
 <br>
 
@@ -75,6 +75,15 @@ Expected output: `sample` prints JSON `"status": "PASS"` with five sampled axes;
 
 > [!TIP]
 > Add Playwright Chromium rendering with `pip install -e ".[chromium]"`. Install `soffice` and `pdftoppm` for `.pptx` previews, or `ffmpeg` and `ffprobe` for GIF and video keyframe audits.
+
+## Examples
+
+| Fixture | Description | Command |
+|---|---|---|
+| [examples/design-system/DESIGN.md](examples/design-system/DESIGN.md) | Reference YAML frontmatter (`allow`, `fonts`, `colors`, `contrast_pairs`) | `visual-craft compliance --target examples/html-ui/clean-card.html --design-md examples/design-system/DESIGN.md --json` |
+| [examples/html-ui/](examples/html-ui/) | Paired passing (`clean-card.html`, exit `0`) and failing (`failing-slop.html`, exit `1`) HTML fixtures | `visual-craft compliance --target examples/html-ui/failing-slop.html --design-md examples/design-system/DESIGN.md --json` |
+| [examples/pptx/build_sample_deck.py](examples/pptx/build_sample_deck.py) | Generates a 2-slide native 16:9 `.pptx` deck on demand | `python examples/pptx/build_sample_deck.py --output sample_deck.pptx` |
+| [examples/v2-bundle/run_hnd04_example.py](examples/v2-bundle/run_hnd04_example.py) | Offline `build_hnd04_bundle` + `advance_canvas_state` walkthrough | `python examples/v2-bundle/run_hnd04_example.py` |
 
 ## Architecture & Trust Boundaries
 

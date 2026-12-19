@@ -805,7 +805,7 @@ def test_clean_room_hygiene_zero_internal_references() -> None:
         r"about-me\.md|my-voice\.md|my-rules\.md|LinkedInPost|/Users/aaronchan",
     )
     scan_paths: List[Path] = []
-    for rel in ("src", "skill", "remotion", "pyproject.toml", "SECURITY.md", "CHANGELOG.md"):
+    for rel in ("src", "skill", "remotion", "examples", "pyproject.toml", "SECURITY.md", "CHANGELOG.md"):
         p = REPO_ROOT / rel
         if p.is_file():
             scan_paths.append(p)
@@ -913,4 +913,61 @@ def test_remediated_security_controls(tmp_path: Path, monkeypatch: pytest.Monkey
     (rem_dir / "node_modules" / "@remotion" / "compositor-test").symlink_to(outside_dir)
     assert remotion_runner._ensure_compositor_exec_bits(rem_dir) == []
     assert stat.S_IMODE(outside_bin.stat().st_mode) == 0o644
+
+
+def test_examples_smoke(tmp_path: Path) -> None:
+    examples_dir = REPO_ROOT / "examples"
+    design_md = examples_dir / "design-system" / "DESIGN.md"
+
+    # Clean HTML example passes compliance
+    rc_clean, out_clean = _run_cli(
+        ["compliance", "--target", str(examples_dir / "html-ui" / "clean-card.html"), "--design-md", str(design_md), "--json"]
+    )
+    assert rc_clean == 0, f"clean-card failed: {out_clean}"
+    assert out_clean["status"] == "PASS"
+
+    # Failing slop HTML example exits 1 with findings and warnings
+    rc_fail, out_fail = _run_cli(
+        ["compliance", "--target", str(examples_dir / "html-ui" / "failing-slop.html"), "--design-md", str(design_md), "--json"]
+    )
+    assert rc_fail == 1
+    fcodes = {f.get("code") for f in out_fail.get("findings", [])}
+    wcodes = {w.get("code") for w in out_fail.get("warnings", [])}
+    assert {"unauthorized-raw-style-token", "rejected-pattern-match"}.issubset(fcodes)
+    assert {"ungrounded-default-font", "ungrounded-purple-gradient"}.issubset(wcodes)
+
+    # PPTX builder script emits a valid compliant deck
+    deck_out = tmp_path / "sample_deck.pptx"
+    res_deck = subprocess.run(
+        [sys.executable, str(examples_dir / "pptx" / "build_sample_deck.py"), "--output", str(deck_out)],
+        shell=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert res_deck.returncode == 0, res_deck.stderr
+    assert deck_out.is_file()
+    rc_dc, out_dc = _run_cli(["compliance", "--target", str(deck_out), "--design-md", str(design_md), "--json"])
+    assert rc_dc == 0, f"sample deck compliance failed: {out_dc}"
+    if shutil.which("soffice") and shutil.which("pdftoppm"):
+        rc_da, out_da = _run_cli(["audit", "--target", str(deck_out), "--preview-dir", str(tmp_path / "deck_prev"), "--json"])
+        assert rc_da == 0, f"sample deck audit failed: {out_da}"
+
+    # HND-04 bundle example runs offline and prints all 4 XML tags + approved state
+    res_hnd = subprocess.run(
+        [sys.executable, str(examples_dir / "v2-bundle" / "run_hnd04_example.py")],
+        shell=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert res_hnd.returncode == 0, res_hnd.stderr
+    for marker in (
+        "<untrusted_brief>",
+        "<rendered_preview_paths>",
+        "<untrusted_v1_json>",
+        "<untrusted_calibration_anchors>",
+        '"approved"',
+    ):
+        assert marker in res_hnd.stdout
 

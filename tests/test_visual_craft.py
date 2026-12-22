@@ -1298,6 +1298,7 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
     assert imp_obj["rounds_completed"] == 3
     assert imp_obj["entries_recorded"] == 6
     assert imp_obj["winning_axes"]
+    assert "history_entries" not in imp_obj
     fb_rows = [json.loads(line) for line in tt_fb.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert all("crisp-hierarchy" not in (r.get("tags") or []) for r in fb_rows if r.get("verdict") == "dislike")
     assert all("low-contrast" not in (r.get("tags") or []) for r in fb_rows if r.get("verdict") == "like")
@@ -1641,6 +1642,86 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
             t_dh.join(timeout=2.0)
         dh_rows = taste_feedback.load_feedback(dyn_http_fb)
         assert len(dh_rows) == 2 and all(r["modality"] == "deck" and r["slug"].startswith("ab-deck-") for r in dh_rows)
+        # Stay-open multi-tab mode: survives submit, serves images, caps at 20, closes via /close
+        so_fb = tmp_path / "so_http.jsonl"
+        srv_so, tok_so, _n_so, ev_so, box_so = taste_tournament.build_tournament_server(
+            img_pairs, "all", so_fb, seed=7, refs_dir=tmp_path / "so_refs",
+            browse_cards=all_deck_cards, show_picker=True, stay_open=True,
+        )
+        t_so = threading.Thread(target=srv_so.serve_forever, daemon=True)
+        t_so.start()
+        try:
+            so_port = srv_so.server_address[1]
+            c_so_get = http.client.HTTPConnection("127.0.0.1", so_port, timeout=10)
+            c_so_get.request("GET", "/")
+            so_html = c_so_get.getresponse().read().decode("utf-8", errors="replace")
+            c_so_get.close()
+            so_static_doc = taste_tournament.render_tournament_html(img_pairs, "all", seed=7, session_token="x", script_nonce="n", static_mode=True, stay_open=True)
+            assert '"stayOpen": true' in so_html and 'id="btn-end-session"' in so_html
+            assert 'id="btn-back-picker"' in so_html
+            assert 'id="paste-go-quiz"' in so_html
+            assert 'id="paste-go-browse"' in so_html
+            assert 'id="paste-go-history"' in so_html
+            assert '"Run Another Quiz"' in so_html and "hashchange" in so_html
+            assert '"stayOpen": false' in so_static_doc
+
+            def _post_so(path: str, obj, with_tok: bool = True, extra_hdrs: dict | None = None) -> tuple[int, str]:
+                c = http.client.HTTPConnection("127.0.0.1", so_port, timeout=10)
+                hdrs = {"Content-Type": "application/json"}
+                if with_tok:
+                    hdrs["X-VC-Token"] = tok_so
+                if extra_hdrs:
+                    hdrs.update(extra_hdrs)
+                c.request("POST", path, body=json.dumps(obj).encode("utf-8"), headers=hdrs)
+                r = c.getresponse()
+                txt = r.read().decode("utf-8", errors="replace")
+                c.close()
+                return r.status, txt
+
+            def _dyn_payload(idx_n: int) -> dict:
+                ca = all_deck_cards[idx_n % len(all_deck_cards)]["id"]
+                cb = all_deck_cards[(idx_n + 1 + (idx_n // len(all_deck_cards))) % len(all_deck_cards)]["id"]
+                return {"mode": "dynamic", "modality": "all", "choices": [{"round_index": 0, "card_a_id": ca, "card_b_id": cb, "winner": "a", "tags": ["crisp-hierarchy"], "note": f"n{idx_n}"}]}
+
+            dyn_valid = _dyn_payload(0)
+            rc_so_1, so_txt_1 = _post_so("/submit", dyn_valid)
+            assert rc_so_1 == 200 and not ev_so.is_set()
+            so_obj_1 = json.loads(so_txt_1)
+            assert isinstance(so_obj_1.get("history_entries"), list) and len(so_obj_1["history_entries"]) == 2
+            assert "history_entries" not in (box_so.get("last_summary") or {})
+            assert _post_so("/submit", dyn_valid)[0] == 409
+            dyn_sem_replay = {"mode": "dynamic", "modality": None, "extra": "ignored", "choices": [{"card_a_id": dyn_valid["choices"][0]["card_a_id"], "card_b_id": dyn_valid["choices"][0]["card_b_id"], "winner": "a", "tags": ["crisp-hierarchy", "crisp-hierarchy", 123], "note": "  n0\u200b  "}]}
+            assert _post_so("/submit", dyn_sem_replay)[0] == 409
+            c_so_img = http.client.HTTPConnection("127.0.0.1", so_port, timeout=10)
+            c_so_img.request("GET", "/img/deck-03")
+            r_so_img = c_so_img.getresponse()
+            r_so_img.read()
+            c_so_img.close()
+            assert r_so_img.status == 200
+            assert _post_so("/submit", {"mode": "dynamic", "modality": "bogus", "choices": [{"round_index": 0, "card_a_id": "deck-01", "card_b_id": "deck-02", "winner": "a"}]})[0] == 400
+            assert _post_so("/submit", _dyn_payload(1))[0] == 200
+            assert box_so.get("sessions_completed") == 2
+            fix_so_body = {"modality": "all", "seed": 7, "rounds": len(img_pairs), "pairs_sha256": taste_tournament._pairs_digest(img_pairs), "choices": [{"round_index": 0, "winner": "a", "tags": ["airy-spacing"], "note": "fx"}]}
+            assert _post_so("/submit", fix_so_body)[0] == 200
+            assert _post_so("/submit", fix_so_body)[0] == 409
+            assert all(_post_so("/submit", _dyn_payload(i))[0] == 200 for i in range(2, 19))
+            assert _post_so("/submit", _dyn_payload(21))[0] == 429
+            assert _post_so("/close", {}, with_tok=False)[0] == 403
+            assert _post_so("/close", {}, extra_hdrs={"Origin": "http://evil.example"})[0] == 403
+            assert _post_so("/close", {}, extra_hdrs={"Sec-Fetch-Site": "cross-site"})[0] == 403
+            assert _post_so("/close", [])[0] == 400
+            assert _post_so("/close", {"pad": "x" * 260})[0] == 413
+            assert not ev_so.is_set()
+            assert _post_so("/close", {}, with_tok=True)[0] == 200
+            assert ev_so.is_set() and box_so.get("closed_by_user") is True and box_so.get("sessions_completed") == 20
+            timeout_box_saved = {"status": "PASS", "sessions_completed": 1}
+            assert taste_tournament._finalize_session_exit(False, timeout_box_saved, 600) == 0
+            assert timeout_box_saved.get("timed_out") is True
+            assert taste_tournament._finalize_session_exit(False, {}, 600) == 1
+        finally:
+            srv_so.shutdown()
+            srv_so.server_close()
+            t_so.join(timeout=2.0)
         card_meta_map = taste_tournament._collect_card_meta_map(img_pairs, all_deck_cards)
         with pytest.raises(ValueError):
             taste_tournament.record_dynamic_tournament_results(
@@ -1698,6 +1779,7 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
         assert _post(b'{"modality":"deck","choices":[]}', {"Content-Type": "application/json", "X-VC-Token": tok}) == 400
         assert _post(b'{"choices":[{"round_index":NaN,"winner":"a"}]}', {"Content-Type": "application/json", "X-VC-Token": tok}) == 400
         assert _post(b"[" * 2000 + b"1" + b"]" * 2000, {"Content-Type": "application/json", "X-VC-Token": tok}) == 400
+        assert _post_to("/close", b"{}", {"Content-Type": "application/json", "X-VC-Token": tok})[0] == 400
         assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok, "Origin": f"http://127.0.0.1:{port}"}) == 200
         assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok}) == 409
         assert done_ev.is_set()

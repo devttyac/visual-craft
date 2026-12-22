@@ -1,0 +1,316 @@
+{
+  "version": "1.0.0",
+  "modality": "ui",
+  "categories": [
+    "website",
+    "dashboard",
+    "mobile",
+    "desktop"
+  ],
+  "cards": [
+    {
+      "id": "card-01",
+      "file": "card-01.jpg",
+      "modality": "ui",
+      "category": "website",
+      "title": "Minimal 3D Organic Fintech Landing",
+      "axes": {
+        "layout_archetype": "editorial-briefing-column",
+        "polarity": "cool-editorial-light",
+        "typography_pairing": "space-grotesk-ibm-plex-sans-mono",
+        "chromatic_temperature": "forest-sage-cream-oklch",
+        "visual_density": "editorial-airy"
+      },
+      "style_tags": [
+        "3d-fintech",
+        "organic-focal-art",
+        "minimal-light"
+      ]
+    },
+    {
+      "id": "card-02",
+      "file": "card-02.jpg",
+      "modality": "ui",
+      "category": "website",
+      "title": "Obsidian Glowing Wireframe Enterprise Hero",
+      "axes": {
+        "layout_archetype": "editorial-briefing-column",
+        "polarity": "high-contrast-ink-dark",
+        "typography_pairing": "space-grotesk-ibm-plex-sans-mono",
+        "chromatic_temperature": "cobalt-paper-terracotta-oklch",
+        "visual_density": "typographic-minimal"
+      },
+      "style_tags": [
+        "dark-glow",
+        "wireframe-globe",
+        "enterprise-hero"
+      ]
+    },
+    {
+      "id": "card-03",
+      "file": "card-03.jpg",
+      "modality": "ui",
+      "category": "dashboard",
+      "title": "Crisp Light SaaS Analytics Dashboard",
+      "axes": {
+        "layout_archetype": "metric-rail-plus-canvas",
+        "polarity": "cool-editorial-light",
+        "typography_pairing": "space-grotesk-ibm-plex-sans-mono",
+        "chromatic_temperature": "cobalt-paper-terracotta-oklch",
+        "visual_density": "balanced-analytical"
+      },
+      "style_tags": [
+        "light-saas-dashboard",
+        "kpi-cards",
+        "cobalt-charts"
+      ]
+    },
+    {
+      "id": "card-04",
+      "file": "card-04.jpg",
+      "modality": "ui",
+      "category": "website",
+      "title": "Moody Chiaroscuro Editorial Photo Hero",
+      "axes": {
+        "layout_archetype": "editorial-briefing-column",
+        "polarity": "high-contrast-ink-dark",
+        "typography_pairing": "instrument-serif-work-sans-fira-code",
+        "chromatic_temperature": "obsidian-amber-chalk-oklch",
+        "visual_density": "typographic-minimal"
+      },
+      "style_tags": [
+        "editorial-photo",
+        "moody-portrait",
+        "minimal-chrome"
+      ]
+    },
+    {
+      "id": "card-05",
+      "file": "card-05.jpg",
+      "modality": "ui",
+      "category": "desktop",
+      "title": "Lavender Glassmorphism Split Onboarding",
+      "axes": {
+        "layout_archetype": "master-detail-split",
+        "polarity": "cool-editorial-light",
+        "typography_pairing": "fraunces-manrope-ibm-plex-mono",
+        "chromatic_temperature": "cobalt-paper-terracotta-oklch",
+        "visual_density": "editorial-airy"
+      },
+      "style_tags": [
+        "glassmorphism-gradient",
+        "split-onboarding",
+        "lilac-soft"
+      ]
+    },
+    {
+      "id": "card-06",
+      "file": "card-06.jpg",
+      "modality": "ui",
+      "category": "mobile",
+      "title": "Isometric Dark Fintech Phone Showcase",
+      "axes": {
+        "layout_archetype": "metric-rail-plus-canvas",
+        "polarity": "deep-forest-dark",
+        "typography_pairing": "space-grotesk-ibm-plex-sans-mono",
+        "chromatic_temperature": "deep-teal-stone-oklch",
+        "visual_density": "typographic-minimal"
+      },
+      "style_tags": [
+        "isometric-mobile",
+        "dark-fintech",
+        "lime-cta"
+      ]
+    },
+    {
+      "id": "card-07",
+      "file": "card-07.jpg",
+      "modality": "ui",
+      "category": "desktop",
+      "title": "Dark Luxury AI Suite with Cosmic Glow",
+      "axes": {
+        "layout_archetype": "asymmetric-bento-workbench",
+        "polarity": "high-contrast-ink-dark",
+        "typography_pairing": "instrument-serif-work-sans-fira-code",
+        "chromatic_temperature": "obsidian-amber-chalk-oklch",
+        "visual_density": "balanced-analytical"
+      },
+      "style_tags": [
+        "dark-bento-ai",
+        "cosmic-glow",
+        "luxury-saas"
+      ]
+    },
+    {
+      "id": "card-08",
+      "file": "card-08.jpg",
+      "modality": "ui",
+      "category": "mobile",
+      "title": "Dark Sports & Media Mobile Triptych",
+      "axes": {
+        "layout_archetype": "timeline-activity-stream",
+        "polarity": "high-contrast-ink-dark",
+        "typography_pairing": "space-grotesk-ibm-plex-sans-mono",
+        "chromatic_temperature": "deep-teal-stone-oklch",
+        "visual_density": "dense-telemetry"
+      },
+      "style_tags": [
+        "mobile-triptych",
+        "dark-media",
+        "neon-accents"
+      ]
+    },
+    {
+      "id": "card-09",
+      "file": "card-09.jpg",
+      "modality": "ui",
+      "category": "website",
+      "title": "Swiss Editorial Maritime Logistics Hero",
+      "axes": {
+        "layout_archetype": "asymmetric-bento-workbench",
+        "polarity": "cool-editorial-light",
+        "typography_pairing": "newsreader-plus-jakarta-jetbrains",
+        "chromatic_temperature": "cobalt-paper-terracotta-oklch",
+        "visual_density": "balanced-analytical"
+      },
+      "style_tags": [
+        "swiss-editorial",
+        "bold-photo-grid",
+        "sky-and-red"
+      ]
+    },
+    {
+      "id": "card-10",
+      "file": "card-10.jpg",
+      "modality": "ui",
+      "category": "mobile",
+      "title": "Light Sky-Blue Consumer Banking Mobile",
+      "axes": {
+        "layout_archetype": "metric-rail-plus-canvas",
+        "polarity": "cool-editorial-light",
+        "typography_pairing": "space-grotesk-ibm-plex-sans-mono",
+        "chromatic_temperature": "cobalt-paper-terracotta-oklch",
+        "visual_density": "editorial-airy"
+      },
+      "style_tags": [
+        "fintech-mobile",
+        "sky-gradient",
+        "airy-light"
+      ]
+    },
+    {
+      "id": "card-11",
+      "file": "card-11.jpg",
+      "modality": "ui",
+      "category": "dashboard",
+      "title": "High-Density White Kanban Marketplace",
+      "axes": {
+        "layout_archetype": "swimlane-pipeline-board",
+        "polarity": "cool-editorial-light",
+        "typography_pairing": "fraunces-manrope-ibm-plex-mono",
+        "chromatic_temperature": "deep-teal-stone-oklch",
+        "visual_density": "dense-telemetry"
+      },
+      "style_tags": [
+        "kanban-dense",
+        "marketplace-cards",
+        "hairline-grid"
+      ]
+    },
+    {
+      "id": "card-12",
+      "file": "card-12.jpg",
+      "modality": "ui",
+      "category": "desktop",
+      "title": "Dark macOS Developer Command Palette",
+      "axes": {
+        "layout_archetype": "command-palette-console",
+        "polarity": "high-contrast-ink-dark",
+        "typography_pairing": "space-grotesk-ibm-plex-sans-mono",
+        "chromatic_temperature": "obsidian-amber-chalk-oklch",
+        "visual_density": "balanced-analytical"
+      },
+      "style_tags": [
+        "command-palette",
+        "developer-desktop",
+        "keyboard-first"
+      ]
+    },
+    {
+      "id": "card-13",
+      "file": "card-13.jpg",
+      "modality": "ui",
+      "category": "mobile",
+      "title": "Warm Cream Editorial Reading Mobile",
+      "axes": {
+        "layout_archetype": "editorial-briefing-column",
+        "polarity": "warm-paper-light",
+        "typography_pairing": "source-serif-4-dm-sans-mono",
+        "chromatic_temperature": "warm-ochre-charcoal-oklch",
+        "visual_density": "editorial-airy"
+      },
+      "style_tags": [
+        "warm-editorial-mobile",
+        "serif-headlines",
+        "terracotta-cream"
+      ]
+    },
+    {
+      "id": "card-14",
+      "file": "card-14.jpg",
+      "modality": "ui",
+      "category": "dashboard",
+      "title": "Deep Forest & Brass Wealth Bento",
+      "axes": {
+        "layout_archetype": "asymmetric-bento-workbench",
+        "polarity": "deep-forest-dark",
+        "typography_pairing": "instrument-serif-work-sans-fira-code",
+        "chromatic_temperature": "forest-sage-cream-oklch",
+        "visual_density": "balanced-analytical"
+      },
+      "style_tags": [
+        "forest-bento",
+        "luxury-wealth",
+        "brass-hairlines"
+      ]
+    },
+    {
+      "id": "card-15",
+      "file": "card-15.jpg",
+      "modality": "ui",
+      "category": "dashboard",
+      "title": "Warm Stone Institutional Telemetry Ledger",
+      "axes": {
+        "layout_archetype": "filter-bar-dense-ledger",
+        "polarity": "tinted-stone-light",
+        "typography_pairing": "newsreader-plus-jakarta-jetbrains",
+        "chromatic_temperature": "warm-ochre-charcoal-oklch",
+        "visual_density": "dense-telemetry"
+      },
+      "style_tags": [
+        "dense-ledger",
+        "tabular-mono",
+        "warm-stone"
+      ]
+    },
+    {
+      "id": "card-16",
+      "file": "card-16.jpg",
+      "modality": "ui",
+      "category": "desktop",
+      "title": "Warm Stone Spatial Design Inspector",
+      "axes": {
+        "layout_archetype": "collapsible-inspector-workspace",
+        "polarity": "tinted-stone-light",
+        "typography_pairing": "source-serif-4-dm-sans-mono",
+        "chromatic_temperature": "warm-ochre-charcoal-oklch",
+        "visual_density": "editorial-airy"
+      },
+      "style_tags": [
+        "minimal-inspector",
+        "spatial-editor",
+        "ochre-stone"
+      ]
+    }
+  ]
+}

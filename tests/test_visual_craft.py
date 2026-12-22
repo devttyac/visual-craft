@@ -1256,6 +1256,12 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
     tt_html = tt_static.read_text(encoding="utf-8")
     assert 'http-equiv="Content-Security-Policy"' in tt_html
     assert "script-src &#x27;sha256-" in tt_html
+    assert "img-src data:" in tt_html
+    assert "data:image/jpeg;base64," in tt_html
+    assert 'id="toggle-tags"' in tt_html
+    assert 'id="tab-browse"' in tt_html
+    assert 'id="tab-paste"' in tt_html
+    assert "showTags: false" in tt_html
     assert "visual-craft taste quiz (ui)" in tt_html
     assert "https://" not in tt_html
     assert "innerHTML" not in tt_html
@@ -1327,10 +1333,17 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
     rc_sym_imp, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(sym_imp)])
     assert rc_sym_imp == 1
 
-    cat = taste_tournament.load_style_catalog(taste_tournament.DEFAULT_CATALOG)
-    pairs = taste_tournament.generate_pairs(cat, modality="deck", rounds=3, seed=7)
+    deck_cards = taste_tournament.load_image_deck(taste_tournament.DEFAULT_IMAGE_DECK_DIR, modality="ui", category="all")
+    assert len(deck_cards) == 16
+    assert sorted({c["category"] for c in deck_cards}) == ["dashboard", "desktop", "mobile", "website"]
+    img_pairs = taste_tournament.generate_image_pairs(deck_cards, rounds=4, seed=7, category="all")
+    assert all(p["card_a"]["category"] == p["card_b"]["category"] for p in img_pairs)
+
     live_fb = tmp_path / "live_tt.jsonl"
-    srv, tok, _nonce, done_ev, _box = taste_tournament.build_tournament_server(pairs, "deck", live_fb, seed=7)
+    live_refs = tmp_path / "live_refs"
+    srv, tok, _nonce, done_ev, _box = taste_tournament.build_tournament_server(
+        img_pairs, "ui", live_fb, seed=7, refs_dir=live_refs, browse_cards=deck_cards
+    )
     port = srv.server_address[1]
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
@@ -1345,18 +1358,45 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
         resp_get = conn.getresponse()
         get_body = resp_get.read().decode("utf-8")
         assert resp_get.status == 200
-        assert "visual-craft taste quiz (deck)" in get_body
-        assert "default-src 'none'" in (resp_get.getheader("Content-Security-Policy") or "")
+        assert "visual-craft taste quiz (ui)" in get_body
+        csp_hdr = resp_get.getheader("Content-Security-Policy") or ""
+        assert "default-src 'none'" in csp_hdr and "img-src 'self' blob:;" in csp_hdr
         assert resp_get.getheader("X-Content-Type-Options") == "nosniff"
         conn.close()
 
-        def _post(body: bytes, headers: dict) -> int:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/img/card-01")
+        r_img = conn.getresponse()
+        img_data = r_img.read()
+        assert r_img.status == 200 and r_img.getheader("Content-Type") == "image/jpeg" and img_data.startswith(b"\xff\xd8\xff")
+        assert r_img.getheader("X-Content-Type-Options") == "nosniff"
+        conn.close()
+
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/img/card-01", headers={"Host": "evil.example"})
+        assert conn.getresponse().status == 403
+        conn.close()
+
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/img/card-01", headers={"Sec-Fetch-Site": "cross-site"})
+        assert conn.getresponse().status == 403
+        conn.close()
+
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/img/../etc/passwd")
+        assert conn.getresponse().status == 404
+        conn.close()
+
+        def _post_to(path: str, body: bytes, headers: dict) -> tuple[int, str]:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-            c.request("POST", "/submit", body=body, headers=headers)
+            c.request("POST", path, body=body, headers=headers)
             r = c.getresponse()
-            r.read()
+            txt = r.read().decode("utf-8", errors="replace")
             c.close()
-            return r.status
+            return r.status, txt
+
+        def _post(body: bytes, headers: dict) -> int:
+            return _post_to("/submit", body, headers)[0]
 
         def _raw_post(raw_req: bytes) -> int:
             with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
@@ -1364,11 +1404,97 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
                 data = s.recv(512).decode("latin-1", errors="replace")
             return int(data.split()[1])
 
+        import base64 as _b64
+
+        tiny_png = _b64.b64encode(
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+        ).decode("ascii")
+        assert taste_tournament._sniff_image_mime(b"\xff\xd8\xffA") is None
+        assert taste_tournament._sniff_image_mime(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + b"\x00" * 17) is None
+        dyn_root = tmp_path / "dyn_root"
+        dyn_root.mkdir()
+        with mock.patch.dict(os.environ, {"VISUAL_CRAFT_ALLOWED_ROOTS": str(dyn_root)}):
+            with pytest.raises(ValueError):
+                taste_tournament._ensure_private_dir(dyn_root)
+        rc_up, up_txt = _post_to(
+            "/upload-ref",
+            json.dumps({"rating": "like", "category": "mobile", "modality": "ui", "tags": ["airy-spacing"], "note": "great!\u200b![x]", "image_base64": tiny_png}).encode("utf-8"),
+            {"Content-Type": "application/json", "X-VC-Token": tok, "Origin": f"http://127.0.0.1:{port}"},
+        )
+        assert rc_up == 200
+        up_obj = json.loads(up_txt)
+        assert up_obj["ref_file"].startswith("likes/mobile/")
+        assert stat.S_IMODE((live_refs / up_obj["ref_file"]).stat().st_mode) == 0o600
+        assert _post_to(
+            "/upload-ref",
+            json.dumps({"rating": "like", "category": "website", "modality": "ui", "image_base64": "not!!valid"}).encode("utf-8"),
+            {"Content-Type": "application/json", "X-VC-Token": tok},
+        )[0] == 400
+        assert _post_to(
+            "/upload-ref",
+            json.dumps({"rating": "like", "category": "website", "modality": "ui", "image_base64": _b64.b64encode(b"<svg></svg>").decode("ascii")}).encode("utf-8"),
+            {"Content-Type": "application/json", "X-VC-Token": tok},
+        )[0] == 400
+        assert _post_to(
+            "/upload-ref",
+            json.dumps({"rating": "like", "category": "invalid", "modality": "ui", "image_base64": tiny_png}).encode("utf-8"),
+            {"Content-Type": "application/json", "X-VC-Token": tok},
+        )[0] == 400
+        assert _post_to(
+            "/upload-ref",
+            json.dumps({"rating": "like", "category": "website", "modality": "ui", "image_base64": tiny_png}).encode("utf-8"),
+            {"Content-Type": "application/json"},
+        )[0] == 403
+        assert _post_to(
+            "/rate-card",
+            json.dumps({"card_id": "card-01", "rating": "like"}).encode("utf-8"),
+            {"Content-Type": "application/json", "X-VC-Token": tok},
+        )[0] == 200
+        assert _post_to(
+            "/rate-card",
+            json.dumps({"card_id": "card-01", "rating": "like"}).encode("utf-8"),
+            {"Content-Type": "application/json"},
+        )[0] == 403
+        assert _post_to(
+            "/rate-card",
+            json.dumps({"card_id": "unknown", "rating": "like"}).encode("utf-8"),
+            {"Content-Type": "application/json", "X-VC-Token": tok},
+        )[0] == 400
+        assert _post_to(
+            "/request-variants",
+            json.dumps({"card_id": "card-02", "tweak": "more airy"}).encode("utf-8"),
+            {"Content-Type": "application/json"},
+        )[0] == 403
+        assert _post_to(
+            "/request-variants",
+            json.dumps({"card_id": "unknown", "tweak": "more airy"}).encode("utf-8"),
+            {"Content-Type": "application/json", "X-VC-Token": tok},
+        )[0] == 400
+        rc_var, var_txt = _post_to(
+            "/request-variants",
+            json.dumps({"card_id": "card-02", "tweak": "more airy !\u200b[img]"}).encode("utf-8"),
+            {"Content-Type": "application/json", "X-VC-Token": tok},
+        )
+        assert rc_var == 200 and "/visual-craft create 3" in var_txt
+        assert "<untrusted_tweak>" in var_txt and "![" not in var_txt
+        assert stat.S_IMODE((live_refs / "variation-requests.jsonl").stat().st_mode) == 0o600
+
+        bad_dir = tmp_path / "bad_imgs"
+        bad_dir.mkdir()
+        (bad_dir / "fake.png").write_bytes(b"not a png")
+        with pytest.raises(ValueError):
+            taste_tournament.load_image_deck(bad_dir, modality="ui", category="all")
+        sym_dir = tmp_path / "sym_imgs"
+        sym_dir.mkdir()
+        (sym_dir / "link.png").symlink_to(bad_dir / "fake.png")
+        with pytest.raises(ValueError):
+            taste_tournament.load_image_deck(sym_dir, modality="ui", category="all")
+
         valid = json.dumps({
-            "modality": "deck",
+            "modality": "ui",
             "seed": 7,
-            "rounds": 3,
-            "pairs_sha256": taste_tournament._pairs_digest(pairs),
+            "rounds": 4,
+            "pairs_sha256": taste_tournament._pairs_digest(img_pairs),
             "choices": [{"round_index": 0, "winner": "a", "tags": ["airy-spacing"], "note": "nice"}],
         }).encode("utf-8")
         assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok, "Origin": "http://evil.example"}) == 403

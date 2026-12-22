@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 230" width="840" height="230" role="img" aria-labelledby="hl-dark-title hl-dark-desc">
-  <title id="hl-dark-title">visual-craft closed-loop harness (dark mode)</title>
-  <desc id="hl-dark-desc">Minimalist three-column workflow from 01 Sample and Direct (style-catalog.yaml, N=5, Shape Brief), to 02 Build and V1 Gate (Compliance, Audit, Ledger with an exit 1 patch return loop), to 03 Isolate and Release (HND-04 V2, CREA score 20/30 or higher, record).</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 302" width="840" height="302" role="img" aria-labelledby="hl-dark-title hl-dark-desc">
+  <title id="hl-dark-title">visual-craft 4-stage closed-loop harness with Taste Studio (dark mode)</title>
+  <desc id="hl-dark-desc">Four-stage loop from 01 Sample and Direct (style-catalog.yaml, N=5, Shape Brief across 5 modalities), to 02 Build and V1 Gate (Compliance, Audit, --reference stitching with exit 1 patch or rollback loop), to 03 Isolate and Release (HND-04 V2, CREA score 20/30 or higher, 0o600 ledger), feeding down into 04 Taste Studio and Learning Loop ($0.00, 0 tokens, loopback 127.0.0.1, 32-card studio, Browse and Paste Refs, My History, taste-feedback.jsonl, standby monthly-check) and looping calibration anchors and human-gated bans back to stage 01.</desc>
   <style>
     .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
@@ -11,19 +11,18 @@
   </style>
 
   <!-- Canvas -->
-  <rect x="0" y="0" width="840" height="230" rx="10" fill="#0B1220"/>
+  <rect x="0" y="0" width="840" height="302" rx="10" fill="#0B1220"/>
 
   <!-- Eyebrow Header -->
   <text x="28" y="27" class="mono" font-size="10" font-weight="600" letter-spacing="1.2" fill="#94A3B8">CLOSED-LOOP VISUAL HARNESS</text>
-  <text x="812" y="27" text-anchor="end" class="mono" font-size="10" letter-spacing="0.8" fill="#94A3B8">3-STAGE PIPELINE &#183; NO SELF-GRADING</text>
+  <text x="812" y="27" text-anchor="end" class="mono" font-size="10" letter-spacing="0.8" fill="#94A3B8">4-STAGE LOOP &#183; ZERO-TOKEN TASTE CALIBRATION</text>
 
   <!-- Column 01: Sample & Direct -->
   <g>
-    <rect x="28" y="44" width="236" height="124" rx="8" fill="#131D31" stroke="#23334D" stroke-width="1.25"/>
+    <rect x="28" y="44" width="236" height="122" rx="8" fill="#131D31" stroke="#23334D" stroke-width="1.25"/>
     <rect x="28" y="44" width="236" height="4" rx="2" fill="#64748B"/>
     <rect x="46" y="61" width="32" height="20" rx="4" fill="#1E293B" stroke="#64748B" stroke-width="1"/>
     <text x="62" y="75" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#E2E8F0">01</text>
-    <!-- Grid / Sampling glyph -->
     <g fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <rect x="228" y="63" width="7" height="7" rx="1.5"/>
       <rect x="239" y="63" width="7" height="7" rx="1.5"/>
@@ -31,60 +30,79 @@
       <rect x="239" y="74" width="7" height="7" rx="1.5"/>
     </g>
     <text x="46" y="106" class="sans" font-size="15.5" font-weight="700" fill="#E2E8F0">Sample &amp; Direct</text>
-    <text x="46" y="127" class="mono" font-size="10.5" fill="#94A3B8">style-catalog.yaml &#183; N=5</text>
-    <rect x="46" y="138" width="90" height="18" rx="4" fill="#0B1220" stroke="#23334D" stroke-width="1"/>
-    <text x="91" y="150.5" text-anchor="middle" class="mono" font-size="9.5" fill="#E2E8F0">Shape Brief</text>
+    <text x="46" y="126" class="mono" font-size="10.2" fill="#94A3B8">style-catalog.yaml &#183; N=5</text>
+    <rect x="46" y="137" width="182" height="18" rx="4" fill="#0B1220" stroke="#23334D" stroke-width="1"/>
+    <text x="137" y="149.5" text-anchor="middle" class="mono" font-size="9.2" fill="#E2E8F0">Shape Brief &#183; 5 modalities</text>
   </g>
 
   <!-- Connector 01 -> 02 -->
-  <line x1="266" y1="106" x2="294" y2="106" stroke="#38BDF8" stroke-width="1.75" stroke-dasharray="5 3" class="flow"/>
-  <path d="M291 100.5 L299 106 L291 111.5" fill="none" stroke="#38BDF8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="266" y1="105" x2="294" y2="105" stroke="#38BDF8" stroke-width="1.75" stroke-dasharray="5 3" class="flow"/>
+  <path d="M291 99.5 L299 105 L291 110.5" fill="none" stroke="#38BDF8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
 
   <!-- Column 02: Build & V1 Gate -->
   <g>
-    <rect x="302" y="44" width="236" height="124" rx="8" fill="#131D31" stroke="#23334D" stroke-width="1.25"/>
+    <rect x="302" y="44" width="236" height="122" rx="8" fill="#131D31" stroke="#23334D" stroke-width="1.25"/>
     <rect x="302" y="44" width="236" height="4" rx="2" fill="#38BDF8"/>
     <rect x="320" y="61" width="32" height="20" rx="4" fill="#0C2438" stroke="#38BDF8" stroke-width="1"/>
     <text x="336" y="75" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#38BDF8">02</text>
-    <!-- Shield check glyph -->
     <g fill="none" stroke="#38BDF8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M511 63 L519 66 V72 C519 76.5 515.5 79.5 511 81 C506.5 79.5 503 76.5 503 72 V66 Z"/>
       <path d="M507.8 72 L510 74.2 L514.5 69.5"/>
     </g>
     <text x="320" y="106" class="sans" font-size="15.5" font-weight="700" fill="#E2E8F0">Build &amp; V1 Gate</text>
-    <text x="320" y="127" class="mono" font-size="10.5" fill="#94A3B8">Compliance &#183; Audit &#183; Ledger</text>
-    <rect x="320" y="138" width="164" height="18" rx="4" fill="#0B1220" stroke="#23334D" stroke-width="1"/>
-    <text x="402" y="150.5" text-anchor="middle" class="mono" font-size="9.5" fill="#38BDF8">deterministic &#183; 0 / 1 / 2</text>
+    <text x="320" y="126" class="mono" font-size="10.0" fill="#94A3B8">Compliance &#183; Audit &#183; --ref</text>
+    <rect x="320" y="137" width="176" height="18" rx="4" fill="#0B1220" stroke="#23334D" stroke-width="1"/>
+    <text x="408" y="149.5" text-anchor="middle" class="mono" font-size="9.2" fill="#38BDF8">deterministic &#183; 0 / 1 / 2</text>
   </g>
 
-  <!-- Return loop on Column 02 -->
-  <path d="M480 168 V192 Q480 198 474 198 H366 Q360 198 360 192 V173" fill="none" stroke="#FBBF24" stroke-width="1.4" stroke-dasharray="4 3"/>
-  <path d="M355.5 176 L360 169.5 L364.5 176" fill="none" stroke="#FBBF24" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="372" y="188" width="96" height="20" rx="10" fill="#0B1220" stroke="#FBBF24" stroke-width="1"/>
-  <text x="420" y="201.5" text-anchor="middle" class="mono" font-size="9.5" font-weight="600" fill="#FBBF24">exit 1: patch</text>
-
   <!-- Connector 02 -> 03 -->
-  <line x1="540" y1="106" x2="568" y2="106" stroke="#34D399" stroke-width="1.75" stroke-dasharray="5 3" class="flow"/>
-  <path d="M565 100.5 L573 106 L565 111.5" fill="none" stroke="#34D399" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="540" y1="105" x2="568" y2="105" stroke="#34D399" stroke-width="1.75" stroke-dasharray="5 3" class="flow"/>
+  <path d="M565 99.5 L573 105 L565 110.5" fill="none" stroke="#34D399" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
 
   <!-- Column 03: Isolate & Release -->
   <g>
-    <rect x="576" y="44" width="236" height="124" rx="8" fill="#131D31" stroke="#1E4D42" stroke-width="1.25"/>
+    <rect x="576" y="44" width="236" height="122" rx="8" fill="#131D31" stroke="#1E4D42" stroke-width="1.25"/>
     <rect x="576" y="44" width="236" height="4" rx="2" fill="#34D399"/>
     <rect x="594" y="61" width="32" height="20" rx="4" fill="#0D2824" stroke="#34D399" stroke-width="1"/>
     <text x="610" y="75" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#34D399">03</text>
-    <!-- Lock glyph -->
     <g fill="none" stroke="#34D399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <rect x="777" y="71" width="14" height="10" rx="2"/>
       <path d="M780 71 V67.5 A4 4 0 0 1 788 67.5 V71"/>
     </g>
     <text x="594" y="106" class="sans" font-size="15.5" font-weight="700" fill="#E2E8F0">Isolate &amp; Release</text>
-    <text x="594" y="127" class="mono" font-size="10.5" fill="#94A3B8">HND-04 V2 &#183; CREA &gt;=20/30</text>
-    <rect x="594" y="138" width="144" height="18" rx="4" fill="#0D2824" stroke="#1E4D42" stroke-width="1"/>
-    <text x="666" y="150.5" text-anchor="middle" class="mono" font-size="9.5" fill="#34D399">record &#183; read-only V2</text>
+    <text x="594" y="126" class="mono" font-size="10.2" fill="#94A3B8">HND-04 V2 &#183; CREA &gt;=20/30</text>
+    <rect x="594" y="137" width="184" height="18" rx="4" fill="#0D2824" stroke="#1E4D42" stroke-width="1"/>
+    <text x="686" y="149.5" text-anchor="middle" class="mono" font-size="9.2" fill="#34D399">read-only V2 &#183; 0o600 ledger</text>
   </g>
 
-  <!-- Subtle Footer Annotations -->
-  <text x="28" y="202" class="mono" font-size="9.5" fill="#94A3B8">Inputs: brief + catalog</text>
-  <text x="812" y="202" text-anchor="end" class="mono" font-size="9.5" fill="#94A3B8">Output: 0o600 ledger + receipt</text>
+  <!-- Vertical Connectors Between Top Row and Stage 04 -->
+  <!-- 04 -> 01 Calibration Return -->
+  <line x1="146" y1="219" x2="146" y2="173" stroke="#FBBF24" stroke-width="1.6" stroke-dasharray="5 3" class="flow"/>
+  <path d="M141.5 176 L146 169 L150.5 176" fill="none" stroke="#FBBF24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="44" y="185" width="204" height="20" rx="10" fill="#0B1220" stroke="#FBBF24" stroke-width="1"/>
+  <text x="146" y="198.5" text-anchor="middle" class="mono" font-size="9.1" font-weight="600" fill="#FBBF24">anchors + human-gated bans</text>
+
+  <!-- 02 Return Loop -->
+  <path d="M478 166 V195 Q478 201 472 201 H368 Q362 201 362 195 V173" fill="none" stroke="#38BDF8" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <path d="M357.5 176 L362 169 L366.5 176" fill="none" stroke="#38BDF8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="336" y="185" width="168" height="20" rx="10" fill="#0B1220" stroke="#38BDF8" stroke-width="1"/>
+  <text x="420" y="198.5" text-anchor="middle" class="mono" font-size="9.1" font-weight="600" fill="#38BDF8">exit 1: patch / rollback</text>
+
+  <!-- 03 -> 04 Feedback Down -->
+  <line x1="694" y1="168" x2="694" y2="213" stroke="#34D399" stroke-width="1.6" stroke-dasharray="5 3" class="flow"/>
+  <path d="M689.5 210 L694 217 L698.5 210" fill="none" stroke="#34D399" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="614" y="185" width="160" height="20" rx="10" fill="#0B1220" stroke="#34D399" stroke-width="1"/>
+  <text x="694" y="198.5" text-anchor="middle" class="mono" font-size="9.1" font-weight="600" fill="#34D399">ratings + saved refs</text>
+
+  <!-- Stage 04: Taste Studio & Learning Loop -->
+  <g>
+    <rect x="28" y="220" width="784" height="62" rx="8" fill="#131D31" stroke="#FBBF24" stroke-width="1.25"/>
+    <rect x="28" y="220" width="6" height="62" rx="3" fill="#FBBF24"/>
+    <rect x="48" y="232" width="32" height="20" rx="4" fill="#2A2010" stroke="#FBBF24" stroke-width="1"/>
+    <text x="64" y="246" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#FBBF24">04</text>
+    <text x="90" y="247" class="sans" font-size="14.5" font-weight="700" fill="#E2E8F0">Taste Studio &amp; Learning Loop</text>
+    <rect x="572" y="231" width="222" height="20" rx="10" fill="#2A2010" stroke="#FBBF24" stroke-width="0.9"/>
+    <text x="683" y="244.5" text-anchor="middle" class="mono" font-size="9.1" font-weight="600" fill="#FBBF24">$0.00 &#183; 0 tokens &#183; 127.0.0.1</text>
+    <text x="48" y="270" class="mono" font-size="9.5" fill="#94A3B8">32-card studio (taste-quiz)  &#183;  Browse &amp; Paste Refs  &#183;  My History  &#183;  taste-feedback.jsonl  &#183;  standby monthly-check</text>
+  </g>
 </svg>

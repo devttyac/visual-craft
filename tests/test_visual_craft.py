@@ -1867,6 +1867,29 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
             gr_html = taste_tournament.render_tournament_html(img_pairs, "all", seed=7, session_token="x", script_nonce="n", browse_cards=all_deck_cards, can_generate=True, max_generated=24, graded_card_ids=[gr_card_b["id"]])
             assert f'"gradedCardIds": ["{gr_card_b["id"]}"]' in gr_html
             assert "Fresh samples:" in gr_html and "[4, 6, 8, 12]" in gr_html and "[2, 4, 6, 8, 12, 16]" in gr_html
+            assert "freshOnly" in gr_html and "Fresh AI only" in gr_html and "All ungraded" in gr_html and 'c.source === "generated"' in gr_html
+            # Legacy pre-PR-9 tag-signature matching (unique bundled match only; ambiguous/non-bundled/explicit-id excluded)
+            leg_fb = tmp_path / "legacy_gr.jsonl"
+            leg_target = all_deck_cards[0]
+            leg_other = all_deck_cards[1]
+            leg_cards = [
+                {"id": "b-uniq", "source": "bundled", "modality": "ui", "category": "dashboard", "style_tags": ["alpha-tag", "beta-tag"]},
+                {"id": "b-dup1", "source": "bundled", "modality": "ui", "category": "mobile", "style_tags": ["shared-tag"]},
+                {"id": "b-dup2", "source": "bundled", "modality": "ui", "category": "mobile", "style_tags": ["shared-tag"]},
+                {"id": "g-skip", "source": "generated", "modality": "ui", "category": "desktop", "style_tags": ["gen-tag"]},
+                {"id": "u-skip", "source": "user_ref", "modality": "ui", "category": "desktop", "style_tags": ["ref-tag"]},
+                {"id": "c-skip", "source": "custom", "modality": "ui", "category": "desktop", "style_tags": ["cus-tag"]},
+                {"id": "b-expl", "source": "bundled", "modality": "ui", "category": "website", "style_tags": ["expl-tag"]},
+            ]
+            leg_rows = [
+                {"source": "ab_tournament", "modality": "ui", "category": "dashboard", "tags": ["alpha-tag", "beta-tag", "extra-axis"]},
+                {"source": "ab_tournament", "modality": "ui", "category": "mobile", "tags": ["shared-tag"]},
+                {"source": "browse_gallery", "modality": "ui", "category": "desktop", "tags": ["gen-tag", "ref-tag", "cus-tag"]},
+                {"source": "ab_tournament", "card_id": leg_target["id"], "modality": "ui", "category": "website", "tags": ["expl-tag"]},
+                {"source": "ab_tournament", "card_id": 12345, "modality": "ui", "category": "website", "tags": ["expl-tag"]},
+            ]
+            leg_fb.write_text("\n".join(json.dumps(r) for r in leg_rows) + "\n", encoding="utf-8")
+            assert taste_tournament.load_graded_card_ids(leg_fb, [leg_target, leg_other, *leg_cards]) == sorted(["b-uniq", leg_target["id"]])
             reloaded_refs_for_gr = taste_tournament.load_user_liked_refs(live_refs)
             live_up_graded = taste_tournament.load_graded_card_ids(live_fb, reloaded_refs_for_gr)
             assert len(live_up_graded) >= 1
@@ -1876,8 +1899,27 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
             clip_gr_fb = tmp_path / "clip_gr.jsonl"
             clip_gr_fb.write_text(json.dumps({"source": "clipboard_ref", "card_id": all_deck_cards[0]["id"], "card_ref": "../evil"}) + "\n", encoding="utf-8")
             assert taste_tournament.load_graded_card_ids(clip_gr_fb, all_deck_cards) == []
-            srv_48, _t48, _n48, _e48, _b48 = taste_tournament.build_tournament_server(img_pairs, "all", tmp_path / "m48.jsonl", max_generated=48)
-            srv_48.server_close()
+            assert taste_tournament.DEFAULT_TIMEOUT == 1800 and taste_tournament.MAX_TIMEOUT == 7200
+            srv_48, _t48, _n48, _e48, _b48 = taste_tournament.build_tournament_server(img_pairs, "all", tmp_path / "m48.jsonl", max_generated=48, session_timeout=3600)
+            t48 = threading.Thread(target=srv_48.serve_forever, daemon=True)
+            t48.start()
+            try:
+                c48 = http.client.HTTPConnection("127.0.0.1", srv_48.server_address[1], timeout=5)
+                c48.request("GET", "/")
+                h48 = c48.getresponse().read().decode("utf-8", errors="replace")
+                c48.close()
+                c48_xs = http.client.HTTPConnection("127.0.0.1", srv_48.server_address[1], timeout=5)
+                c48_xs.request("GET", "/", headers={"Sec-Fetch-Site": "cross-site"})
+                assert c48_xs.getresponse().status == 403
+                c48_xs.close()
+                for bad_to in (9, 7201, True):
+                    with pytest.raises(ValueError):
+                        taste_tournament.build_tournament_server(img_pairs, "all", tmp_path / "mto.jsonl", session_timeout=bad_to)
+                assert '"sessionRemainingSec":' in h48 and 'id="session-timer"' in h48 and 'id="session-expired-banner"' in h48
+            finally:
+                srv_48.shutdown()
+                srv_48.server_close()
+                t48.join(timeout=2.0)
             with pytest.raises(ValueError):
                 taste_tournament.build_tournament_server(img_pairs, "all", tmp_path / "m49.jsonl", max_generated=49)
             assert _post_gn({"modality": "ui", "category": "dashboard", "count": 2, "styles": ["bogus-style"]})[0] == 400
@@ -1905,6 +1947,11 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
             rg.read()
             cg.close()
             assert rg.status == 200 and rg.getheader("Content-Type") == "image/png"
+            cg_rel = http.client.HTTPConnection("127.0.0.1", gn_port, timeout=10)
+            cg_rel.request("GET", "/")
+            rg_rel_html = cg_rel.getresponse().read().decode("utf-8", errors="replace")
+            cg_rel.close()
+            assert gn_cards[0]["id"] in rg_rel_html and '"genRemaining": 4' in rg_rel_html
             rc_gn_st_ok, gn_st_txt = _post_gn({"modality": "ui", "category": "dashboard", "count": 2, "styles": ["warm-ivory-editorial", "swiss-cobalt-grid"]})
             assert rc_gn_st_ok == 200
             gn_st_obj = json.loads(gn_st_txt)

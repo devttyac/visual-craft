@@ -35,6 +35,7 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 from typing import Any, Dict, List, Optional, Set, Tuple
 import webbrowser
@@ -223,7 +224,8 @@ _STYLE_BY_ID: Dict[str, Dict[str, Any]] = {d["id"]: d for d in _FRESH_STYLE_DIRE
 MIN_ROUNDS = 1
 MAX_ROUNDS = 16
 MIN_TIMEOUT = 10
-MAX_TIMEOUT = 900
+DEFAULT_TIMEOUT = 1800
+MAX_TIMEOUT = 7200
 VALID_WINNERS = ("a", "b", "neither", "skip")
 
 POSITIVE_CHIPS: Tuple[str, ...] = ("crisp-hierarchy", "warm-contrast", "airy-spacing")
@@ -824,16 +826,22 @@ def _read_active_hard_blocks(rejected_patterns: Optional[Path]) -> List[str]:
 def build_taste_profile_summary(
     feedback_log: Path,
     rejected_patterns: Optional[Path] = None,
+    *,
+    preloaded_entries: Optional[List[Dict[str, Any]]] = None,
+    preloaded_degraded: bool = False,
 ) -> Dict[str, Any]:
     """Summarize active likes, dislikes, promotion candidates, and hard blocks with deterministic hash."""
-    degraded = False
-    try:
-        entries = load_feedback(feedback_log)
-    except FileNotFoundError:
-        entries = []
-    except (ValueError, OSError):
-        entries = []
-        degraded = True
+    degraded = bool(preloaded_degraded)
+    if preloaded_entries is not None:
+        entries = preloaded_entries
+    else:
+        try:
+            entries = load_feedback(feedback_log)
+        except FileNotFoundError:
+            entries = []
+        except (ValueError, OSError):
+            entries = []
+            degraded = True
     likes = 0
     dislikes = 0
     like_tags: Counter[str] = Counter()
@@ -895,14 +903,20 @@ def _is_safe_card_ref(val: Any) -> bool:
 def load_graded_card_ids(
     feedback_log: Path,
     cards: List[Dict[str, Any]],
+    *,
+    preloaded_entries: Optional[List[Dict[str, Any]]] = None,
 ) -> List[str]:
     """Return sorted card IDs that already have persisted tournament or browse ratings."""
-    try:
-        entries = load_feedback(feedback_log)
-    except (ValueError, FileNotFoundError, OSError, RecursionError):
-        return []
+    if preloaded_entries is not None:
+        entries = preloaded_entries
+    else:
+        try:
+            entries = load_feedback(feedback_log)
+        except (ValueError, FileNotFoundError, OSError, RecursionError):
+            return []
     recorded_ids: Set[str] = set()
     recorded_refs: Set[str] = set()
+    legacy_entries: Set[Tuple[str, str, Tuple[str, ...]]] = set()
     for e in entries:
         if not isinstance(e, dict):
             continue
@@ -912,15 +926,38 @@ def load_graded_card_ids(
         cid = e.get("card_id")
         cref = e.get("card_ref")
         ppath = e.get("preview_path")
+        has_cid = cid is not None and not (isinstance(cid, str) and not cid.strip())
+        has_cref = cref is not None and not (isinstance(cref, str) and not cref.strip())
+        has_ppath = ppath is not None and not (isinstance(ppath, str) and not ppath.strip())
         if isinstance(cid, str) and _SAFE_CARD_ID_RE.match(cid.strip()):
             recorded_ids.add(cid.strip())
         if _is_safe_card_ref(cref):
             recorded_refs.add(cref)
         if _is_safe_card_ref(ppath):
             recorded_refs.add(ppath)
-    if not recorded_ids and not recorded_refs:
+        if not has_cid and not has_cref and not has_ppath:
+            raw_mod = e.get("modality")
+            raw_cat = e.get("category")
+            raw_tags = e.get("tags")
+            if (
+                isinstance(raw_mod, str)
+                and isinstance(raw_cat, str)
+                and isinstance(raw_tags, list)
+                and len(raw_tags) <= 16
+            ):
+                mod = raw_mod.strip().lower()
+                cat = raw_cat.strip().lower()
+                if mod in VALID_MODALITIES and cat in MODALITY_CATEGORIES[mod]:
+                    norm_tags = tuple(sorted({
+                        t for t in (_normalize_single_tag(x) for x in raw_tags if isinstance(x, str)) if t
+                    }))
+                    if norm_tags:
+                        legacy_entries.add((mod, cat, norm_tags))
+    if not recorded_ids and not recorded_refs and not legacy_entries:
         return []
     matched: Set[str] = set()
+    bundled_by_mc: Dict[Tuple[str, str], List[Tuple[str, Set[str]]]] = {}
+    ambiguous_mcs: Set[Tuple[str, str]] = set()
     for card in cards:
         if not isinstance(card, dict):
             continue
@@ -933,6 +970,37 @@ def load_graded_card_ids(
             matched.add(cid)
         elif src not in ("generated", "user_ref", "custom") and cid in recorded_ids:
             matched.add(cid)
+        if legacy_entries and src in ("", "bundled"):
+            raw_c_mod = card.get("modality")
+            raw_c_cat = card.get("category")
+            raw_style = card.get("style_tags")
+            if isinstance(raw_c_mod, str) and isinstance(raw_c_cat, str):
+                c_mod = raw_c_mod.strip().lower()
+                c_cat = raw_c_cat.strip().lower()
+                if c_mod in VALID_MODALITIES and c_cat in MODALITY_CATEGORIES[c_mod]:
+                    if (
+                        not isinstance(raw_style, list)
+                        or len(raw_style) > 16
+                        or any(not isinstance(x, str) for x in raw_style)
+                    ):
+                        ambiguous_mcs.add((c_mod, c_cat))
+                    else:
+                        c_style = {
+                            t for t in (_normalize_single_tag(x) for x in raw_style) if t
+                        }
+                        if c_style:
+                            bundled_by_mc.setdefault((c_mod, c_cat), []).append((cid, c_style))
+    if legacy_entries and bundled_by_mc:
+        for mod, cat, norm_tags_tup in legacy_entries:
+            if (mod, cat) in ambiguous_mcs:
+                continue
+            norm_tags_set = set(norm_tags_tup)
+            hits = [
+                cid for cid, c_style in bundled_by_mc.get((mod, cat), ())
+                if c_style.issubset(norm_tags_set)
+            ]
+            if len(hits) == 1:
+                matched.add(hits[0])
     return sorted(matched)
 
 
@@ -1227,12 +1295,16 @@ def load_past_feedback_history(
     *,
     max_items: int = 100,
     allowed_roots: Optional[Tuple[Path, ...]] = None,
+    preloaded_entries: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
     """Load newest-first sanitized feedback history, linking imgSrc strictly to verified saved_refs."""
-    try:
-        entries = load_feedback(feedback_log, allowed_roots=allowed_roots)
-    except (ValueError, OSError):
-        return []
+    if preloaded_entries is not None:
+        entries = preloaded_entries
+    else:
+        try:
+            entries = load_feedback(feedback_log, allowed_roots=allowed_roots)
+        except (ValueError, OSError):
+            return []
     rel_to_cid: Dict[str, str] = {}
     for ref in saved_refs:
         rel_p = ref.get("rel_path")
@@ -1457,6 +1529,8 @@ def render_tournament_html(
     stay_open: bool = False,
     can_generate: bool = False,
     max_generated: int = MAX_GENERATED_IMAGES_PER_SESSION,
+    gen_remaining: Optional[int] = None,
+    session_remaining_sec: Optional[int] = None,
     taste_profile: Optional[Dict[str, Any]] = None,
     graded_card_ids: Optional[List[str]] = None,
 ) -> str:
@@ -1537,6 +1611,16 @@ def render_tournament_html(
         "showPicker": bool(show_picker and not static_mode),
         "canGenerate": bool(can_generate and not static_mode and max_generated > 0),
         "maxGenerated": int(max_generated) if (can_generate and not static_mode and max_generated > 0) else 0,
+        "genRemaining": (
+            int(max(0, min(max_generated, max_generated if gen_remaining is None else gen_remaining)))
+            if (can_generate and not static_mode and max_generated > 0)
+            else 0
+        ),
+        "sessionRemainingSec": (
+            int(max(0, session_remaining_sec))
+            if (session_remaining_sec is not None and not static_mode)
+            else None
+        ),
         "startTab": normalized_start_tab,
         "token": "" if static_mode else session_token,
         "chips": list(REASON_CHIPS),
@@ -1597,7 +1681,8 @@ def render_tournament_html(
     showTags: false,
     seenPairs: new Set(),
     gradedCardIds: new Set(PAYLOAD.gradedCardIds || []),
-    genRemaining: PAYLOAD.maxGenerated || 0,
+    freshOnly: Boolean(PAYLOAD.canGenerate),
+    genRemaining: typeof PAYLOAD.genRemaining === "number" ? PAYLOAD.genRemaining : (PAYLOAD.maxGenerated || 0),
     generating: false,
     batchMod: "all",
     batchCat: "all",
@@ -1902,10 +1987,12 @@ def render_tournament_html(
     }}
   }}
 
-  function buildDynamicPairs(mod, cat, roundCount, preferredIds) {{
+  function buildDynamicPairs(mod, cat, roundCount, preferredIds, freshOnly) {{
+    const useFreshOnly = freshOnly === undefined ? Boolean(state.freshOnly) : Boolean(freshOnly);
     const pool = (PAYLOAD.browseCards || []).filter(c =>
       (mod === "all" || c.modality === mod) &&
       (cat === "all" || c.category === cat) &&
+      (!useFreshOnly || c.source === "generated") &&
       !state.gradedCardIds.has(c.id)
     );
     if (pool.length < 2) return [];
@@ -2054,7 +2141,7 @@ def render_tournament_html(
           if (statusEl) statusEl.textContent = "Saved " + res.data.cards.length + " fresh sample(s) to Browse Categories.";
           return;
         }}
-        const built = buildDynamicPairs(mod, cat, rounds, prefIds);
+        const built = buildDynamicPairs(mod, cat, rounds, prefIds, state.freshOnly);
         if (!built.length) {{
           if (typeof fallbackFn === "function") {{
             fallbackFn();
@@ -2145,9 +2232,22 @@ def render_tournament_html(
     }}
     card.appendChild(rdRow);
 
+    if (PAYLOAD.canGenerate) {{
+      const poolRow = el("div", "paste-row");
+      poolRow.appendChild(el("span", "meta", "Pool:"));
+      for (const opt of [{{ id: true, label: "Fresh AI only" }}, {{ id: false, label: "All ungraded" }}]) {{
+        const b = el("button", "chip" + (state.freshOnly === opt.id ? " active" : ""), opt.label);
+        b.type = "button";
+        b.addEventListener("click", () => {{ state.freshOnly = opt.id; renderQuizPicker(); }});
+        poolRow.appendChild(b);
+      }}
+      card.appendChild(poolRow);
+    }}
+
     const poolCards = (PAYLOAD.browseCards || []).filter(c =>
       (state.pickModality === "all" || c.modality === state.pickModality) &&
-      (state.pickCategory === "all" || c.category === state.pickCategory)
+      (state.pickCategory === "all" || c.category === state.pickCategory) &&
+      (!state.freshOnly || c.source === "generated")
     );
     const ungradedCards = poolCards.filter(c => !state.gradedCardIds.has(c.id));
     const gradedCount = poolCards.length - ungradedCards.length;
@@ -2164,22 +2264,37 @@ def render_tournament_html(
       }}
       card.appendChild(genRow);
     }}
+    const canGenNow = PAYLOAD.canGenerate && state.genRemaining >= 2;
+    const poolNoun = state.freshOnly ? "AI-generated " : "";
+    const genHint = canGenNow
+      ? (" Click Generate Fresh Samples to create some" + (state.freshOnly ? ", or switch Pool to All ungraded." : "."))
+      : (PAYLOAD.canGenerate
+          ? (" Session fresh AI budget used." + (state.freshOnly ? " Switch Pool to All ungraded." : ""))
+          : " Paste a reference or choose another category.");
+    const genHintMore = canGenNow
+      ? (" Click Generate Fresh Samples to create new ones" + (state.freshOnly ? ", or switch Pool to All ungraded." : "."))
+      : (PAYLOAD.canGenerate
+          ? (" Session fresh AI budget used." + (state.freshOnly ? " Switch Pool to All ungraded." : ""))
+          : " Choose another category or paste references.");
     const statusMsg = matchCount < 2
       ? (poolCards.length === 0
-          ? ("No designs in this pool yet." + (PAYLOAD.canGenerate ? " Click Generate Fresh Samples to create some." : " Paste a reference or choose another category."))
-          : ("Need at least 2 ungraded cards in this pool (" + matchCount + " left, " + gradedCount + " already graded and hidden)." + (PAYLOAD.canGenerate ? " Click Generate Fresh Samples to create new ones." : " Choose another category or paste references.")))
-      : (matchCount + " ungraded cards available" + (gradedCount ? (" (" + gradedCount + " already graded and hidden)") : "") + "." + (PAYLOAD.canGenerate ? (" Fresh AI budget: " + state.genRemaining + " / " + PAYLOAD.maxGenerated + " images left this session.") : ""));
+          ? ("No " + poolNoun + "designs in this pool yet." + genHint)
+          : ("Need at least 2 ungraded " + poolNoun + "cards in this pool (" + matchCount + " left, " + gradedCount + " already graded and hidden)." + genHintMore))
+      : (matchCount + " ungraded " + poolNoun + "cards available" + (gradedCount ? (" (" + gradedCount + " already graded and hidden)") : "") + "." + (PAYLOAD.canGenerate ? (" Fresh AI budget: " + state.genRemaining + " / " + PAYLOAD.maxGenerated + " images left this session.") : ""));
     const status = el("div", "meta", statusMsg);
     card.appendChild(status);
 
     const acts = el("div", "controls");
-    const startBtn = el("button", "act primary", "Start Blind Quiz ->");
+    const preferGen = canGenNow && matchCount < 2;
+    const startBtn = el("button", preferGen ? "act" : "act primary", "Start Blind Quiz ->");
     startBtn.type = "button";
     startBtn.disabled = matchCount < 2;
     startBtn.addEventListener("click", () => {{
-      const built = buildDynamicPairs(state.pickModality, state.pickCategory, state.pickRounds);
+      const built = buildDynamicPairs(state.pickModality, state.pickCategory, state.pickRounds, null, state.freshOnly);
       if (built.length < 1) {{
-        status.textContent = "No ungraded cards left in this selection. Click Generate Fresh Samples to create new ones.";
+        status.textContent = state.freshOnly
+          ? "No ungraded AI-generated cards left in this selection. Click Generate Fresh Samples or switch Pool to All ungraded."
+          : "No ungraded cards left in this selection. Click Generate Fresh Samples to create new ones.";
         return;
       }}
       state.activePairs = built;
@@ -2198,7 +2313,7 @@ def render_tournament_html(
     acts.appendChild(startBtn);
     if (PAYLOAD.canGenerate && state.genRemaining >= 2) {{
       const wantNow = Math.max(2, Math.min(state.pickGenCount || {GEN_BATCH_SIZE}, state.genRemaining));
-      const genBtn = el("button", "act", "Generate " + wantNow + " Fresh Samples & Start");
+      const genBtn = el("button", preferGen ? "act primary" : "act", "Generate " + wantNow + " Fresh Samples & Start");
       genBtn.type = "button";
       genBtn.disabled = state.generating || state.sessionEnded;
       genBtn.addEventListener("click", () => generateAndStartQuiz(state.pickModality, state.pickCategory, state.pickRounds, status, genBtn, matchCount >= 2 ? () => startBtn.click() : null));
@@ -2443,29 +2558,39 @@ def render_tournament_html(
         bgCard.appendChild(bgCntRow);
         browseRoot.appendChild(bgCard);
       }}
-      const grid = el("div", "folder-grid");
-      const visibleCats = PAYLOAD.categories.filter(c => state.browseModality === "all" || c.modality === state.browseModality);
-      for (const c of visibleCats) {{
-        const count = cards.filter(x => x.category === c.id).length;
-        const tile = el("button", "folder-card");
-        tile.type = "button";
-        const icon = el("div", "folder-icon");
-        const tab = el("div", "folder-tab");
-        tab.style.background = c.tabColor;
-        const body = el("div", "folder-body");
-        body.style.background = c.color;
-        const badge = el("div", "folder-badge", c.glyph);
-        badge.style.color = c.tabColor;
-        body.appendChild(badge);
-        icon.appendChild(tab);
-        icon.appendChild(body);
-        tile.appendChild(icon);
-        tile.appendChild(el("div", "folder-name", c.label));
-        tile.appendChild(el("div", "folder-count", count + (count === 1 ? " design" : " designs")));
-        tile.addEventListener("click", () => {{ state.browseCat = c.id; syncHash(); renderBrowse(); }});
-        grid.appendChild(tile);
+      const visibleMods = state.browseModality === "all"
+        ? PAYLOAD.modalities
+        : PAYLOAD.modalities.filter(m => m.id === state.browseModality);
+      for (const modObj of visibleMods) {{
+        const modCats = PAYLOAD.categories.filter(c => c.modality === modObj.id);
+        if (!modCats.length) continue;
+        const modTotal = cards.filter(x => x.modality === modObj.id).length;
+        const secHead = el("h3", "history-h3", modObj.label + " (" + modTotal + (modTotal === 1 ? " design" : " designs") + ")");
+        secHead.style.margin = "18px 0 10px";
+        browseRoot.appendChild(secHead);
+        const grid = el("div", "folder-grid");
+        for (const c of modCats) {{
+          const count = cards.filter(x => x.category === c.id).length;
+          const tile = el("button", "folder-card");
+          tile.type = "button";
+          const icon = el("div", "folder-icon");
+          const tab = el("div", "folder-tab");
+          tab.style.background = c.tabColor;
+          const body = el("div", "folder-body");
+          body.style.background = c.color;
+          const badge = el("div", "folder-badge", c.glyph);
+          badge.style.color = c.tabColor;
+          body.appendChild(badge);
+          icon.appendChild(tab);
+          icon.appendChild(body);
+          tile.appendChild(icon);
+          tile.appendChild(el("div", "folder-name", c.label));
+          tile.appendChild(el("div", "folder-count", count + (count === 1 ? " design" : " designs")));
+          tile.addEventListener("click", () => {{ state.browseCat = c.id; syncHash(); renderBrowse(); }});
+          grid.appendChild(tile);
+        }}
+        browseRoot.appendChild(grid);
       }}
-      browseRoot.appendChild(grid);
       return;
     }}
 
@@ -3008,6 +3133,56 @@ def render_tournament_html(
   }}
 
   const btnEndSession = document.getElementById("btn-end-session");
+  const sessionTimerEl = document.getElementById("session-timer");
+  const sessionExpiredBanner = document.getElementById("session-expired-banner");
+  let sessionTick = null;
+
+  function fmtCountdown(sec) {{
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const pad = n => (n < 10 ? "0" : "") + n;
+    return h > 0 ? (h + ":" + pad(m) + ":" + pad(r)) : (pad(m) + ":" + pad(r));
+  }}
+
+  function markSessionEnded(msg, timerLabel) {{
+    state.sessionEnded = true;
+    if (sessionTick !== null) {{
+      clearInterval(sessionTick);
+      sessionTick = null;
+    }}
+    progressEl.textContent = "Session ended";
+    if (sessionTimerEl && !sessionTimerEl.classList.contains("hidden")) {{
+      sessionTimerEl.textContent = timerLabel || "Expired";
+      sessionTimerEl.style.color = "#ffdda8";
+    }}
+    if (btnEndSession) {{
+      btnEndSession.disabled = true;
+      btnEndSession.textContent = "Ended";
+    }}
+    if (sessionExpiredBanner) {{
+      sessionExpiredBanner.textContent = msg;
+      sessionExpiredBanner.classList.remove("hidden");
+    }}
+  }}
+
+  if (sessionTimerEl && typeof PAYLOAD.sessionRemainingSec === "number" && !PAYLOAD.staticMode) {{
+    sessionTimerEl.classList.remove("hidden");
+    const deadlineMs = Date.now() + PAYLOAD.sessionRemainingSec * 1000;
+    const updateTimer = () => {{
+      const rem = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+      if (rem <= 0) {{
+        markSessionEnded("Session timed out. Your saved ratings and generated samples are safe on disk — restart Taste Studio to continue, or close this tab.", "Expired");
+        return;
+      }}
+      sessionTimerEl.textContent = fmtCountdown(rem) + " left";
+      sessionTimerEl.style.color = rem <= 120 ? "#ffdda8" : "";
+    }};
+    updateTimer();
+    if (!state.sessionEnded) sessionTick = setInterval(updateTimer, 1000);
+  }}
+
   if (btnEndSession && PAYLOAD.stayOpen) {{
     btnEndSession.classList.remove("hidden");
     btnEndSession.addEventListener("click", () => {{
@@ -3018,13 +3193,13 @@ def render_tournament_html(
         body: "{{}}"
       }}).then(r => {{
         if (r.ok) {{
-          state.sessionEnded = true;
-          progressEl.textContent = "Session ended";
-          btnEndSession.textContent = "Ended";
+          markSessionEnded("Session ended. Your saved ratings and generated samples are safe on disk. You can close this tab.", "Ended");
         }} else {{
           btnEndSession.disabled = false;
         }}
-      }}).catch(() => {{ btnEndSession.disabled = false; }});
+      }}).catch(() => {{
+        markSessionEnded("Server already stopped (session expired). Your saved ratings and generated samples are safe on disk. You can close this tab.", "Expired");
+      }});
     }});
   }}
   tabQuizBtn.addEventListener("click", () => setTab("quiz"));
@@ -3270,9 +3445,11 @@ def render_tournament_html(
     <div class="head-right">
       <button class="chip" id="toggle-tags" type="button" aria-pressed="false">Show style tags</button>
       <div class="meta" id="progress">Round 1</div>
+      <span class="meta hidden" id="session-timer"></span>
       <button class="chip hidden" id="btn-end-session" type="button">End Session</button>
     </div>
   </header>
+  <div class="paste-card hidden" id="session-expired-banner" role="alert" style="border-color:#d49444;margin-bottom:14px;"></div>
 
   <div id="quiz-view">
     <div id="quiz-picker" class="hidden"></div>
@@ -4079,12 +4256,20 @@ def build_tournament_server(
     stay_open: bool = False,
     can_generate: bool = False,
     max_generated: int = MAX_GENERATED_IMAGES_PER_SESSION,
+    session_timeout: Optional[int] = None,
     image_generator_fn: Optional[Any] = None,
     image_provider: str = "none",
     image_proxy_url: Optional[str] = None,
 ) -> Tuple[ThreadingHTTPServer, str, str, threading.Event, Dict[str, Any]]:
     if (isinstance(max_generated, bool) or not isinstance(max_generated, int) or not (0 <= max_generated <= MAX_CLI_GENERATED)):
         raise ValueError(f"max_generated must be an integer between 0 and {MAX_CLI_GENERATED}")
+    if session_timeout is not None and (
+        isinstance(session_timeout, bool)
+        or not isinstance(session_timeout, int)
+        or not (MIN_TIMEOUT <= session_timeout <= MAX_TIMEOUT)
+    ):
+        raise ValueError(f"session_timeout must be an integer between {MIN_TIMEOUT} and {MAX_TIMEOUT}")
+    expires_at = (time.monotonic() + session_timeout) if session_timeout is not None else None
     session_token = secrets.token_urlsafe(32)
     script_nonce = secrets.token_urlsafe(16)
     target_refs_dir = refs_dir if refs_dir is not None else get_default_refs_dir()
@@ -4094,31 +4279,14 @@ def build_tournament_server(
         if rcid and _SAFE_CARD_ID_RE.match(rcid) and ref.get("path") and ref.get("mime") and rcid not in card_images:
             card_images[rcid] = (Path(ref["path"]), str(ref["mime"]))
     card_meta = _collect_card_meta_map(pairs, browse_cards)
-    graded_card_ids = load_graded_card_ids(feedback_log, list(card_meta.values()))
-    html_bytes = render_tournament_html(
-        pairs,
-        modality,
-        seed=seed,
-        session_token=session_token,
-        script_nonce=script_nonce,
-        static_mode=False,
-        start_tab=start_tab,
-        category=category,
-        refs_dir_display=target_refs_dir.name,
-        browse_cards=browse_cards,
-        show_picker=show_picker,
-        history_refs=history_refs,
-        history_entries=history_entries,
-        stay_open=stay_open,
-        can_generate=can_generate,
-        max_generated=max_generated,
-        taste_profile=build_taste_profile_summary(feedback_log, rejected_patterns),
-        graded_card_ids=graded_card_ids,
-    ).encode("utf-8")
+    live_history_refs: List[Dict[str, Any]] = list(history_refs or [])
     done_event = threading.Event()
     result_box: Dict[str, Any] = {}
     submit_lock = threading.Lock()
     cards_lock = threading.Lock()
+    cards_ver = {"n": 0}
+    html_cache_lock = threading.Lock()
+    html_cache: Dict[str, Any] = {"key": None, "bytes": b""}
     submitted_flag = {"done": False}
     submit_count = {"n": 0}
     seen_submit_digests: Set[str] = set()
@@ -4132,6 +4300,64 @@ def build_tournament_server(
     gen_count = {"n": 0}
     gen_attempts = {"n": 0}
     gen_inflight = {"on": False}
+
+    def _render_live_html() -> bytes:
+        with cards_lock:
+            live_cards = list(card_meta.values())
+            live_hrefs = list(live_history_refs)
+            c_ver = cards_ver["n"]
+        with gen_lock:
+            g_n = gen_count["n"]
+            rem_gen = max(0, max_generated - g_n)
+        rem_sec = max(0, int(expires_at - time.monotonic())) if expires_at is not None else None
+        is_expired = rem_sec == 0
+        try:
+            st_fb = feedback_log.stat()
+            fb_sig: Tuple[Any, ...] = (st_fb.st_mtime_ns, st_fb.st_size)
+        except OSError:
+            fb_sig = (None, None)
+        cache_key = (c_ver, g_n, fb_sig, rem_sec, is_expired)
+        with html_cache_lock:
+            if html_cache["key"] == cache_key and html_cache["bytes"]:
+                return html_cache["bytes"]
+            fb_degraded = False
+            try:
+                live_entries = load_feedback(feedback_log)
+            except FileNotFoundError:
+                live_entries = []
+            except (ValueError, OSError, RecursionError):
+                live_entries = []
+                fb_degraded = True
+            live_graded = load_graded_card_ids(feedback_log, live_cards, preloaded_entries=live_entries)
+            live_hist = load_past_feedback_history(feedback_log, live_hrefs, preloaded_entries=live_entries)
+            live_tp = build_taste_profile_summary(
+                feedback_log, rejected_patterns, preloaded_entries=live_entries, preloaded_degraded=fb_degraded
+            )
+            rendered = render_tournament_html(
+                pairs,
+                modality,
+                seed=seed,
+                session_token="" if is_expired else session_token,
+                script_nonce=script_nonce,
+                static_mode=False,
+                start_tab=start_tab,
+                category=category,
+                refs_dir_display=target_refs_dir.name,
+                browse_cards=live_cards,
+                show_picker=show_picker,
+                history_refs=live_hrefs,
+                history_entries=live_hist,
+                stay_open=stay_open,
+                can_generate=can_generate,
+                max_generated=max_generated,
+                gen_remaining=rem_gen,
+                session_remaining_sec=rem_sec,
+                taste_profile=live_tp,
+                graded_card_ids=live_graded,
+            ).encode("utf-8")
+            html_cache["key"] = cache_key
+            html_cache["bytes"] = rendered
+            return rendered
     csp_header = (
         f"default-src 'none'; img-src 'self' blob:; style-src 'unsafe-inline'; "
         f"script-src 'nonce-{script_nonce}'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -4211,10 +4437,16 @@ def build_tournament_server(
                 self._send_json(403, {"status": "FAIL", "error": "Invalid Host header"})
                 return
             if self.path == "/":
+                fetch_sites = self.headers.get_all("Sec-Fetch-Site")
+                if fetch_sites:
+                    if len(fetch_sites) != 1 or fetch_sites[0].strip().lower() not in ("same-origin", "none"):
+                        self._send_json(403, {"status": "FAIL", "error": "Cross-site page request refused"})
+                        return
+                page_bytes = _render_live_html()
                 self.send_response(200)
-                self._send_sec_headers("text/html; charset=utf-8", len(html_bytes))
+                self._send_sec_headers("text/html; charset=utf-8", len(page_bytes))
                 self.end_headers()
-                self.wfile.write(html_bytes)
+                self.wfile.write(page_bytes)
                 return
             img_match = _IMG_ROUTE_RE.fullmatch(self.path)
             if img_match:
@@ -4245,6 +4477,9 @@ def build_tournament_server(
         def do_POST(self) -> None:
             if not self._check_host_header():
                 self._send_json(403, {"status": "FAIL", "error": "Invalid Host header"})
+                return
+            if expires_at is not None and time.monotonic() >= expires_at:
+                self._send_json(410, {"status": "FAIL", "error": "Session expired"})
                 return
             origins = self.headers.get_all("Origin")
             if origins:
@@ -4407,6 +4642,8 @@ def build_tournament_server(
                             "hasRecipe": True,
                             "imageSha256": cobj.get("image_sha256", ""),
                         })
+                    if pub_cards:
+                        cards_ver["n"] += 1
                 with gen_lock:
                     remaining = max(0, max_generated - gen_count["n"])
                 resp_body: Dict[str, Any] = {
@@ -4498,6 +4735,17 @@ def build_tournament_server(
                                     "source": "user_ref",
                                 }
                                 card_meta[cid] = card_obj
+                            live_history_refs.insert(0, {
+                                "id": cid,
+                                "rating": live_info["rating"],
+                                "modality": saved["modality"],
+                                "category": saved["category"],
+                                "title": live_info["title"],
+                                "rel_path": live_info["rel_path"],
+                                "path": live_info["path"],
+                                "mime": live_info["mime"],
+                            })
+                            cards_ver["n"] += 1
                         if is_like:
                             saved["card"] = {
                                 "id": cid,
@@ -4724,7 +4972,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--rejected-patterns", default=str(DEFAULT_REJECTED_PATTERNS))
     parser.add_argument("--static-html", default=None, help="Write standalone offline HTML quiz and exit")
     parser.add_argument("--import-results", default=None, help="Import taste-quiz-results.json into feedback log")
-    parser.add_argument("--timeout", type=int, default=600, help="Local server timeout in seconds (10..900)")
+    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help=f"Local server timeout in seconds ({MIN_TIMEOUT}..{MAX_TIMEOUT})")
     parser.add_argument("--no-open", action="store_true", help="Do not auto-open browser")
     return parser
 
@@ -4947,6 +5195,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             stay_open=not args.exit_on_submit,
             can_generate=can_generate,
             max_generated=args.max_generated,
+            session_timeout=args.timeout,
             image_provider=resolved_provider,
             image_proxy_url=resolved_proxy,
         )

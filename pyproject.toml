@@ -38,7 +38,7 @@ visual-craft = "visual_craft.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-visual_craft = ["data/*.yaml"]
+visual_craft = ["data/*.yaml", "data/taste-deck/*.json", "data/taste-deck/*.jpg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

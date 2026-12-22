@@ -768,6 +768,19 @@ def test_gemini_direct_provider_security_and_validation(tmp_path: Path, monkeypa
     assert "403" in str(exc_info.value)
     assert fake_key not in str(exc_info.value)
 
+    # steps[].content[] extraction (Gemini Interactions API 2026-05-20 schema) + strict guards
+    s_b64, s_mime = image_providers.extract_image_block({
+        "steps": [
+            {"type": "thought", "signature": "abc"},
+            {"type": "model_output", "content": [{"type": "image", "mime_type": "image/png", "data": "iVBORw0KGgo="}]},
+        ]
+    })
+    assert s_b64 == "iVBORw0KGgo=" and s_mime == "image/png"
+    with pytest.raises(ValueError):
+        image_providers.extract_image_block({"steps": [{"type": "thought", "content": [{"type": "image", "data": "x"}]}]})
+    with pytest.raises(ValueError):
+        image_providers.extract_image_block({"steps": [{"type": "model_output", "content": [{"type": "image", "mime_type": 123, "data": "x"}]}]})
+
     # Bad magic bytes, prompt control chars, and symlink parent fail closed
     bad_magic_out = tmp_path / "bad_magic.png"
     with mock.patch.object(
@@ -1824,7 +1837,49 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
             assert _post_gn([])[0] == 400
             assert _post_gn({"pad": "x" * 1100})[0] == 413
             assert _post_gn({"modality": "deck", "category": "mobile", "count": 4})[0] == 400
-            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 9})[0] == 400
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 17})[0] == 400
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 2, "paired": "yes"})[0] == 400
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 2, "paired": 1})[0] == 400
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 2, "paired": None})[0] == 400
+            pair_refs = tmp_path / "pair_refs"
+            pair_created, pair_failed, _pair_err = taste_tournament.generate_fresh_sample_batch(
+                pair_refs, "all", "all", 6, seed=11, paired=True, image_generator_fn=_stub_gen
+            )
+            pair_cats: dict[str, int] = {}
+            for pc in pair_created:
+                pk = f"{pc['modality']}/{pc['category']}"
+                pair_cats[pk] = pair_cats.get(pk, 0) + 1
+            assert len(pair_created) == 6 and pair_failed == 0 and all(v == 2 for v in pair_cats.values())
+            batch16_refs = tmp_path / "batch16_refs"
+            b16_created, b16_failed, _b16_err = taste_tournament.generate_fresh_sample_batch(
+                batch16_refs, "all", "all", 16, seed=19, paired=True, image_generator_fn=_stub_gen
+            )
+            assert len(b16_created) == 16 and b16_failed == 0
+            gr_fb = tmp_path / "gr_fb.jsonl"
+            gr_card_b = all_deck_cards[0]
+            gr_card_g = pair_created[0]
+            taste_tournament.record_single_card_rating({"card_id": gr_card_b["id"], "rating": "like"}, {gr_card_b["id"]: gr_card_b}, "ui", gr_fb)
+            taste_tournament.record_single_card_rating({"card_id": gr_card_g["id"], "rating": "dislike"}, {gr_card_g["id"]: gr_card_g}, "ui", gr_fb)
+            reloaded_pair_cards = taste_tournament.load_user_generated_cards(pair_refs)
+            graded_ids = taste_tournament.load_graded_card_ids(gr_fb, [*all_deck_cards, *reloaded_pair_cards])
+            reloaded_g_match = next((c["id"] for c in reloaded_pair_cards if c.get("rel_path") == gr_card_g.get("rel_path")), None)
+            assert gr_card_b["id"] in graded_ids and reloaded_g_match in graded_ids
+            gr_html = taste_tournament.render_tournament_html(img_pairs, "all", seed=7, session_token="x", script_nonce="n", browse_cards=all_deck_cards, can_generate=True, max_generated=24, graded_card_ids=[gr_card_b["id"]])
+            assert f'"gradedCardIds": ["{gr_card_b["id"]}"]' in gr_html
+            assert "Fresh samples:" in gr_html and "[4, 6, 8, 12]" in gr_html and "[2, 4, 6, 8, 12, 16]" in gr_html
+            reloaded_refs_for_gr = taste_tournament.load_user_liked_refs(live_refs)
+            live_up_graded = taste_tournament.load_graded_card_ids(live_fb, reloaded_refs_for_gr)
+            assert len(live_up_graded) >= 1
+            corrupt_gr_fb = tmp_path / "corrupt_gr.jsonl"
+            corrupt_gr_fb.write_text("{bad-json\n", encoding="utf-8")
+            assert taste_tournament.load_graded_card_ids(corrupt_gr_fb, all_deck_cards) == []
+            clip_gr_fb = tmp_path / "clip_gr.jsonl"
+            clip_gr_fb.write_text(json.dumps({"source": "clipboard_ref", "card_id": all_deck_cards[0]["id"], "card_ref": "../evil"}) + "\n", encoding="utf-8")
+            assert taste_tournament.load_graded_card_ids(clip_gr_fb, all_deck_cards) == []
+            srv_48, _t48, _n48, _e48, _b48 = taste_tournament.build_tournament_server(img_pairs, "all", tmp_path / "m48.jsonl", max_generated=48)
+            srv_48.server_close()
+            with pytest.raises(ValueError):
+                taste_tournament.build_tournament_server(img_pairs, "all", tmp_path / "m49.jsonl", max_generated=49)
             assert _post_gn({"modality": "ui", "category": "dashboard", "count": 2, "styles": ["bogus-style"]})[0] == 400
             assert _post_gn({"recreate_card_id": "../bad", "count": 2})[0] == 400
             assert _post_gn({"recreate_card_id": "ugn-missing-00", "count": 2})[0] == 400

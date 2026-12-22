@@ -132,6 +132,7 @@ MAX_DECK_CARDS = 64
 MAX_UPLOADS_PER_SESSION = 50
 MAX_RATES_PER_SESSION = 50
 MAX_VARIANTS_PER_SESSION = 50
+MAX_SUBMITS_PER_SESSION = 20
 MAX_VARIANTS_LOG_BYTES = 2 * 1024 * 1024
 MIN_ROUNDS = 1
 MAX_ROUNDS = 16
@@ -866,6 +867,7 @@ def render_tournament_html(
     show_picker: bool = False,
     history_refs: Optional[List[Dict[str, Any]]] = None,
     history_entries: Optional[List[Dict[str, Any]]] = None,
+    stay_open: bool = False,
 ) -> str:
     safe_modality = html.escape(modality, quote=True)
     safe_nonce = html.escape(script_nonce, quote=True)
@@ -934,6 +936,7 @@ def render_tournament_html(
         "rounds": len(pairs),
         "pairsSha256": digest,
         "staticMode": static_mode,
+        "stayOpen": bool(stay_open and not static_mode),
         "showPicker": bool(show_picker and not static_mode),
         "startTab": normalized_start_tab,
         "token": "" if static_mode else session_token,
@@ -985,6 +988,9 @@ def render_tournament_html(
     choices: [],
     selectedTags: new Set(),
     submitted: false,
+    submitting: false,
+    submitGen: 0,
+    sessionEnded: false,
     showTags: false,
     browseModality: "all",
     browseCat: null,
@@ -1033,8 +1039,48 @@ def render_tournament_html(
     return cid || "";
   }}
 
-  function setTab(name) {{
-    state.tab = (name === "paste" || name === "browse" || name === "history") ? name : "quiz";
+  function resetToQuizStart() {{
+    if (state.submitting) return;
+    state.submitGen += 1;
+    state.submitted = false;
+    state.idx = 0;
+    state.choices = [];
+    state.selectedTags.clear();
+    noteEl.value = "";
+    doneArea.classList.add("hidden");
+    state.pickerActive = Boolean(PAYLOAD.showPicker);
+    if (state.pickerActive) {{
+      renderQuizPicker();
+    }} else {{
+      quizArea.classList.remove("hidden");
+      toggleTagsBtn.classList.remove("hidden");
+      renderRound();
+    }}
+  }}
+
+  function isValidCatId(cid) {{
+    return Boolean(cid && PAYLOAD.categories.some(c => c.id === cid));
+  }}
+
+  function syncHash(replace) {{
+    if (!window.history || !window.location) return;
+    const h = (state.tab === "browse" && isValidCatId(state.browseCat))
+      ? ("#browse/" + state.browseCat)
+      : ("#" + state.tab);
+    if (window.location.hash === h) return;
+    try {{
+      if (replace && window.history.replaceState) window.history.replaceState(null, "", h);
+      else if (window.history.pushState) window.history.pushState(null, "", h);
+    }} catch (_e) {{}}
+  }}
+
+  function setTab(name, opts) {{
+    const options = opts || {{}};
+    const nextTab = (name === "paste" || name === "browse" || name === "history") ? name : "quiz";
+    if (!options.fromHash && nextTab === "browse" && state.tab === "browse" && state.browseCat && !options.keepBrowseCat) {{
+      state.browseCat = null;
+    }}
+    state.tab = nextTab;
     const isQuiz = state.tab === "quiz";
     const isBrowse = state.tab === "browse";
     const isPaste = state.tab === "paste";
@@ -1051,10 +1097,52 @@ def render_tournament_html(
     browseView.classList.toggle("hidden", !isBrowse);
     pasteView.classList.toggle("hidden", !isPaste);
     historyView.classList.toggle("hidden", !isHistory);
-    toggleTagsBtn.classList.toggle("hidden", !isQuiz || state.pickerActive);
-    if (isBrowse) renderBrowse();
-    if (isHistory) renderHistory();
-    if (isQuiz && state.pickerActive) renderQuizPicker();
+    toggleTagsBtn.classList.toggle("hidden", !isQuiz || state.pickerActive || state.submitted);
+    if (state.sessionEnded) {{
+      progressEl.textContent = "Session ended";
+    }} else if (isBrowse) {{
+      renderBrowse();
+    }} else if (isHistory) {{
+      progressEl.textContent = "My History";
+      renderHistory();
+    }} else if (isPaste) {{
+      progressEl.textContent = "Paste Reference";
+    }} else if (state.pickerActive) {{
+      renderQuizPicker();
+    }} else if (state.submitted) {{
+      progressEl.textContent = "Complete";
+    }} else if (state.activePairs.length && state.idx < state.activePairs.length) {{
+      const p = state.activePairs[state.idx];
+      const ct = p.category ? (" · " + catLabel(p.category)) : "";
+      progressEl.textContent = "Round " + (state.idx + 1) + " of " + state.activePairs.length + ct;
+    }}
+    if (isBrowse && state.sessionEnded) renderBrowse();
+    if (isHistory && state.sessionEnded) renderHistory();
+    if (!options.fromHash) syncHash(Boolean(options.replaceHash));
+  }}
+
+  function applyHash() {{
+    const raw = (window.location.hash || "").replace(/^#/, "");
+    if (!raw) return false;
+    if (raw === "quiz" || raw === "paste" || raw === "history") {{
+      setTab(raw, {{ fromHash: true }});
+      return true;
+    }}
+    if (raw === "browse") {{
+      state.browseCat = null;
+      setTab("browse", {{ fromHash: true }});
+      return true;
+    }}
+    if (raw.startsWith("browse/")) {{
+      const cid = raw.slice(7);
+      if (isValidCatId(cid)) {{
+        state.browseCat = cid;
+        setTab("browse", {{ fromHash: true, keepBrowseCat: true }});
+        return true;
+      }}
+    }}
+    syncHash(true);
+    return false;
   }}
 
   function sourceLabel(src) {{
@@ -1074,6 +1162,22 @@ def render_tournament_html(
     const head = el("div", "browse-head");
     head.appendChild(el("h2", "browse-h2", "My History"));
     head.appendChild(el("p", "meta", "Review your saved Like/Dislike screenshots and past quiz or gallery ratings."));
+    const hNav = el("div", "paste-row");
+    hNav.style.justifyContent = "center";
+    hNav.style.marginTop = "10px";
+    const hQuiz = el("button", "act", "<- A/B Taste Quiz");
+    hQuiz.type = "button";
+    hQuiz.addEventListener("click", () => setTab("quiz"));
+    const hBrowse = el("button", "act", "Browse Categories");
+    hBrowse.type = "button";
+    hBrowse.addEventListener("click", () => setTab("browse"));
+    const hPaste = el("button", "act", "Paste Reference");
+    hPaste.type = "button";
+    hPaste.addEventListener("click", () => setTab("paste"));
+    hNav.appendChild(hQuiz);
+    hNav.appendChild(hBrowse);
+    hNav.appendChild(hPaste);
+    head.appendChild(hNav);
     const fRow = el("div", "paste-row");
     fRow.style.justifyContent = "center";
     fRow.style.marginTop = "12px";
@@ -1235,7 +1339,7 @@ def render_tournament_html(
     quizArea.classList.add("hidden");
     doneArea.classList.add("hidden");
     toggleTagsBtn.classList.add("hidden");
-    progressEl.textContent = "Choose category";
+    if (!state.sessionEnded) progressEl.textContent = "Choose category";
 
     const card = el("div", "paste-card");
     card.appendChild(el("h2", "browse-h2", "Pick What to Grade"));
@@ -1307,6 +1411,20 @@ def render_tournament_html(
       renderRound();
     }});
     acts.appendChild(startBtn);
+    const pkBrowse = el("button", "act", "Browse Categories");
+    pkBrowse.type = "button";
+    pkBrowse.addEventListener("click", () => setTab("browse"));
+    const pkPaste = el("button", "act", "Paste Reference");
+    pkPaste.type = "button";
+    pkPaste.addEventListener("click", () => setTab("paste"));
+    acts.appendChild(pkBrowse);
+    acts.appendChild(pkPaste);
+    if (!PAYLOAD.staticMode) {{
+      const pkHist = el("button", "act", "My History");
+      pkHist.type = "button";
+      pkHist.addEventListener("click", () => setTab("history"));
+      acts.appendChild(pkHist);
+    }}
     card.appendChild(acts);
     quizPicker.appendChild(card);
   }}
@@ -1415,9 +1533,28 @@ def render_tournament_html(
     renderPromptQueue();
     const cards = PAYLOAD.browseCards || [];
     if (!state.browseCat) {{
+      if (!state.sessionEnded) progressEl.textContent = "Browse Categories";
       const head = el("div", "browse-head");
       head.appendChild(el("h2", "browse-h2", "Design Inventory by Category"));
       head.appendChild(el("p", "meta", "Filter by artifact type across UI, slide decks, raster images, GIFs, and video — including your saved Likes."));
+      const bNav = el("div", "paste-row");
+      bNav.style.justifyContent = "center";
+      bNav.style.marginTop = "10px";
+      const bQuiz = el("button", "act", "Start A/B Quiz");
+      bQuiz.type = "button";
+      bQuiz.addEventListener("click", () => setTab("quiz"));
+      const bPaste = el("button", "act", "Paste Reference");
+      bPaste.type = "button";
+      bPaste.addEventListener("click", () => setTab("paste"));
+      bNav.appendChild(bQuiz);
+      bNav.appendChild(bPaste);
+      if (!PAYLOAD.staticMode) {{
+        const bHist = el("button", "act", "My History");
+        bHist.type = "button";
+        bHist.addEventListener("click", () => setTab("history"));
+        bNav.appendChild(bHist);
+      }}
+      head.appendChild(bNav);
       const mBar = el("div", "paste-row");
       mBar.style.justifyContent = "center";
       mBar.style.marginTop = "12px";
@@ -1448,7 +1585,7 @@ def render_tournament_html(
         tile.appendChild(icon);
         tile.appendChild(el("div", "folder-name", c.label));
         tile.appendChild(el("div", "folder-count", count + (count === 1 ? " design" : " designs")));
-        tile.addEventListener("click", () => {{ state.browseCat = c.id; renderBrowse(); }});
+        tile.addEventListener("click", () => {{ state.browseCat = c.id; syncHash(); renderBrowse(); }});
         grid.appendChild(tile);
       }}
       browseRoot.appendChild(grid);
@@ -1456,21 +1593,42 @@ def render_tournament_html(
     }}
 
     const catObj = PAYLOAD.categories.find(x => x.id === state.browseCat) || {{ id: state.browseCat, modality: "ui", label: state.browseCat }};
+    if (!state.sessionEnded) progressEl.textContent = "Browse · " + catObj.label;
     const bar = el("div", "paste-row");
     const back = el("button", "act", "<- All Categories");
     back.type = "button";
-    back.addEventListener("click", () => {{ state.browseCat = null; renderBrowse(); }});
+    back.addEventListener("click", () => {{ state.browseCat = null; syncHash(); renderBrowse(); }});
     const refreshBtn = el("button", "act primary", "Generate Fresh Batch");
     refreshBtn.type = "button";
     refreshBtn.addEventListener("click", () => queueRefreshBatch(catObj.modality || "ui", catObj.id));
+    const subQuiz = el("button", "act", "A/B Taste Quiz");
+    subQuiz.type = "button";
+    subQuiz.addEventListener("click", () => setTab("quiz"));
+    const subPaste = el("button", "act", "Paste Reference");
+    subPaste.type = "button";
+    subPaste.addEventListener("click", () => setTab("paste"));
     bar.appendChild(back);
     bar.appendChild(el("h2", "browse-h2", catObj.label));
     bar.appendChild(refreshBtn);
+    bar.appendChild(subQuiz);
+    bar.appendChild(subPaste);
+    if (!PAYLOAD.staticMode) {{
+      const subHist = el("button", "act", "My History");
+      subHist.type = "button";
+      subHist.addEventListener("click", () => setTab("history"));
+      bar.appendChild(subHist);
+    }}
     browseRoot.appendChild(bar);
 
     const subset = cards.filter(x => x.category === state.browseCat);
     if (!subset.length) {{
-      browseRoot.appendChild(el("p", "meta", "No designs in this category yet. Use Paste Reference to add some."));
+      const emptyRow = el("div", "paste-row");
+      emptyRow.appendChild(el("p", "meta", "No designs in this category yet."));
+      const empPaste = el("button", "act primary", "Paste Reference");
+      empPaste.type = "button";
+      empPaste.addEventListener("click", () => setTab("paste"));
+      emptyRow.appendChild(empPaste);
+      browseRoot.appendChild(emptyRow);
       return;
     }}
     const gallery = el("div", "grid");
@@ -1603,7 +1761,7 @@ def render_tournament_html(
     }}
     const pair = list[state.idx];
     const catText = pair.category ? (" · " + catLabel(pair.category)) : "";
-    progressEl.textContent = "Round " + (state.idx + 1) + " of " + list.length + catText;
+    if (!state.sessionEnded) progressEl.textContent = "Round " + (state.idx + 1) + " of " + list.length + catText;
     renderPreview(document.getElementById("prev-a"), document.getElementById("meta-a"), pair.card_a);
     renderPreview(document.getElementById("prev-b"), document.getElementById("meta-b"), pair.card_b);
     renderChips();
@@ -1630,28 +1788,69 @@ def render_tournament_html(
     renderRound();
   }}
 
-  function showDone(title, summaryObj, isStatic) {{
+  function showDone(title, summaryObj, isStatic, allowRetry) {{
+    const canRetry = allowRetry !== false;
     quizArea.classList.add("hidden");
+    if (quizPicker) quizPicker.classList.add("hidden");
+    toggleTagsBtn.classList.add("hidden");
     doneArea.classList.remove("hidden");
     doneArea.textContent = "";
     doneArea.appendChild(el("h2", "", title));
     if (isStatic) {{
       doneArea.appendChild(el("p", "meta", "Offline export downloaded as taste-quiz-results.json (seed " + PAYLOAD.seed + ")."));
+      const staticNav = el("div", "controls");
+      staticNav.style.marginTop = "14px";
+      const sAgain = el("button", "act primary", "Run Another Quiz");
+      sAgain.type = "button";
+      sAgain.addEventListener("click", resetToQuizStart);
+      const sBrowse = el("button", "act", "Browse Categories");
+      sBrowse.type = "button";
+      sBrowse.addEventListener("click", () => setTab("browse"));
+      staticNav.appendChild(sAgain);
+      staticNav.appendChild(sBrowse);
+      doneArea.appendChild(staticNav);
       return;
     }}
-    doneArea.appendChild(el("p", "meta", "Recorded " + summaryObj.entries_recorded + " entries across " + summaryObj.rounds_completed + " rounds. You can close this tab."));
+    doneArea.appendChild(el("p", "meta", PAYLOAD.stayOpen
+      ? (canRetry
+          ? ("Recorded " + summaryObj.entries_recorded + " entries across " + summaryObj.rounds_completed + " rounds. Keep browsing, paste references, check My History, or start another quiz.")
+          : "Keep browsing, paste references, or check My History.")
+      : ("Recorded " + summaryObj.entries_recorded + " entries across " + summaryObj.rounds_completed + " rounds. You can close this tab.")));
     doneArea.appendChild(el("h3", "", "Top winning styles"));
     const winWrap = el("div");
     for (const item of (summaryObj.winning_axes || []).slice(0, 8)) {{
       winWrap.appendChild(el("span", "pill", item.tag + " (" + item.count + ")"));
     }}
     doneArea.appendChild(winWrap);
+    if (PAYLOAD.stayOpen) {{
+      const againRow = el("div", "controls");
+      againRow.style.marginTop = "14px";
+      if (canRetry) {{
+        const againBtn = el("button", "act primary", "Run Another Quiz");
+        againBtn.type = "button";
+        againBtn.addEventListener("click", resetToQuizStart);
+        againRow.appendChild(againBtn);
+      }}
+      const doneBrowse = el("button", "act", "Browse Categories");
+      doneBrowse.type = "button";
+      doneBrowse.addEventListener("click", () => setTab("browse"));
+      const donePaste = el("button", "act", "Paste Reference");
+      donePaste.type = "button";
+      donePaste.addEventListener("click", () => setTab("paste"));
+      const doneHist = el("button", "act", "My History");
+      doneHist.type = "button";
+      doneHist.addEventListener("click", () => setTab("history"));
+      againRow.appendChild(doneBrowse);
+      againRow.appendChild(donePaste);
+      againRow.appendChild(doneHist);
+      doneArea.appendChild(againRow);
+    }}
   }}
 
   function finish() {{
     if (state.submitted) return;
     state.submitted = true;
-    progressEl.textContent = "Complete";
+    if (!state.sessionEnded) progressEl.textContent = "Complete";
     const body = state.dynamicMode
       ? {{ mode: "dynamic", modality: state.pickModality, choices: state.choices }}
       : {{
@@ -1675,19 +1874,35 @@ def render_tournament_html(
       showDone("Results exported", null, true);
       return;
     }}
+    const myGen = state.submitGen;
+    state.submitting = true;
+    const backBtn = document.getElementById("btn-back-picker");
+    if (backBtn) backBtn.disabled = true;
     fetch("/submit", {{
       method: "POST",
       headers: {{ "Content-Type": "application/json", "X-VC-Token": PAYLOAD.token }},
       body: JSON.stringify(body)
-    }}).then(r => r.json().then(j => ({{ ok: r.ok, data: j }})))
+    }}).then(r => r.json().then(j => ({{ ok: r.ok, status: r.status, data: j }})))
       .then(res => {{
+        if (myGen !== state.submitGen) return;
         if (!res.ok) {{
-          showDone("Submit failed: " + (res.data.error || "error"), {{ entries_recorded: 0, rounds_completed: 0, winning_axes: [] }}, false);
+          showDone("Submit failed: " + (res.data.error || "error"), {{ entries_recorded: 0, rounds_completed: 0, winning_axes: [] }}, false, res.status !== 429);
           return;
         }}
-        showDone("Taste preferences saved", res.data, false);
+        if (Array.isArray(res.data.history_entries) && PAYLOAD.historyEntries) {{
+          PAYLOAD.historyEntries.unshift(...res.data.history_entries);
+          if (state.tab === "history") renderHistory();
+        }}
+        showDone("Taste preferences saved", res.data, false, true);
       }})
-      .catch(() => showDone("Connection error while saving results", {{ entries_recorded: 0, rounds_completed: 0, winning_axes: [] }}, false));
+      .catch(() => {{
+        if (myGen !== state.submitGen) return;
+        showDone("Connection error while saving results", {{ entries_recorded: 0, rounds_completed: 0, winning_axes: [] }}, false, true);
+      }})
+      .finally(() => {{
+        state.submitting = false;
+        if (backBtn) backBtn.disabled = false;
+      }});
   }}
 
   // Paste Reference Tab
@@ -1853,6 +2068,26 @@ def render_tournament_html(
     pasteStatus.textContent = "Offline static export cannot save clipboard screenshots. Run the live local taste-quiz server to paste & save references.";
   }}
 
+  const btnEndSession = document.getElementById("btn-end-session");
+  if (btnEndSession && PAYLOAD.stayOpen) {{
+    btnEndSession.classList.remove("hidden");
+    btnEndSession.addEventListener("click", () => {{
+      btnEndSession.disabled = true;
+      fetch("/close", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json", "X-VC-Token": PAYLOAD.token }},
+        body: "{{}}"
+      }}).then(r => {{
+        if (r.ok) {{
+          state.sessionEnded = true;
+          progressEl.textContent = "Session ended";
+          btnEndSession.textContent = "Ended";
+        }} else {{
+          btnEndSession.disabled = false;
+        }}
+      }}).catch(() => {{ btnEndSession.disabled = false; }});
+    }});
+  }}
   tabQuizBtn.addEventListener("click", () => setTab("quiz"));
   tabBrowseBtn.addEventListener("click", () => setTab("browse"));
   tabPasteBtn.addEventListener("click", () => setTab("paste"));
@@ -1888,6 +2123,22 @@ def render_tournament_html(
     }}
   }});
 
+  const btnBackPicker = document.getElementById("btn-back-picker");
+  if (btnBackPicker && PAYLOAD.showPicker) {{
+    btnBackPicker.classList.remove("hidden");
+    btnBackPicker.addEventListener("click", resetToQuizStart);
+  }}
+  const pasteGoQuiz = document.getElementById("paste-go-quiz");
+  const pasteGoBrowse = document.getElementById("paste-go-browse");
+  const pasteGoHistory = document.getElementById("paste-go-history");
+  if (pasteGoQuiz) pasteGoQuiz.addEventListener("click", () => setTab("quiz"));
+  if (pasteGoBrowse) pasteGoBrowse.addEventListener("click", () => setTab("browse"));
+  if (pasteGoHistory) {{
+    if (PAYLOAD.staticMode) pasteGoHistory.classList.add("hidden");
+    else pasteGoHistory.addEventListener("click", () => setTab("history"));
+  }}
+  window.addEventListener("hashchange", applyHash);
+
   document.getElementById("pick-a").addEventListener("click", () => choose("a"));
   document.getElementById("pick-b").addEventListener("click", () => choose("b"));
   document.getElementById("btn-a").addEventListener("click", () => choose("a"));
@@ -1904,10 +2155,10 @@ def render_tournament_html(
     else if (e.key === " ") {{ e.preventDefault(); choose("skip"); }}
   }});
 
-  setTab(state.tab);
   renderPasteControls();
   if (state.pickerActive) renderQuizPicker();
   else renderRound();
+  if (!applyHash()) setTab(state.tab, {{ replaceHash: true }});
 }})();
 """
 
@@ -2080,6 +2331,7 @@ def render_tournament_html(
     <div class="head-right">
       <button class="chip" id="toggle-tags" type="button" aria-pressed="false">Show style tags</button>
       <div class="meta" id="progress">Round 1</div>
+      <button class="chip hidden" id="btn-end-session" type="button">End Session</button>
     </div>
   </header>
 
@@ -2098,6 +2350,7 @@ def render_tournament_html(
       </div>
       <div class="chip-row" id="chips"></div>
       <div class="controls">
+        <button class="act hidden" id="btn-back-picker" type="button">&larr; Change Category</button>
         <button class="act primary" id="btn-a">Pick A (&larr;)</button>
         <button class="act primary" id="btn-b">Pick B (&rarr;)</button>
         <button class="act" id="btn-neither">Dislike both (&darr;)</button>
@@ -2145,6 +2398,11 @@ def render_tournament_html(
       </div>
       <div class="meta" id="paste-status"></div>
       <div id="saved-list"></div>
+      <div class="controls" style="margin-top:8px;">
+        <button class="act" id="paste-go-quiz" type="button">&larr; A/B Taste Quiz</button>
+        <button class="act" id="paste-go-browse" type="button">Browse Categories</button>
+        <button class="act" id="paste-go-history" type="button">My History</button>
+      </div>
     </div>
   </div>
 
@@ -2386,16 +2644,15 @@ def record_tournament_results(
         "winning_axes": [{"tag": k, "count": v} for k, v in win_counter.most_common(10)],
         "losing_axes": [{"tag": k, "count": v} for k, v in lose_counter.most_common(10)],
         "promotion_candidates": promotions.get("candidates", []),
+        "history_entries": [_format_history_entry(e, {}) for e in reversed(batch)],
     }
 
 
-def record_dynamic_tournament_results(
+def _normalize_dynamic_tournament_payload(
     payload: Any,
     card_meta: Dict[str, Dict[str, Any]],
     default_modality: str,
-    feedback_log: Path,
-    rejected_patterns: Optional[Path] = None,
-) -> Dict[str, Any]:
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], str]:
     if not isinstance(payload, dict):
         raise ValueError("Payload must be a JSON object")
     choices = payload.get("choices")
@@ -2452,6 +2709,19 @@ def record_dynamic_tournament_results(
         rec_mod = raw_mod
     else:
         raise ValueError(f"Unrecognized modality: {raw_mod!r}")
+    return dyn_pairs, validated_choices, rec_mod
+
+
+def record_dynamic_tournament_results(
+    payload: Any,
+    card_meta: Dict[str, Dict[str, Any]],
+    default_modality: str,
+    feedback_log: Path,
+    rejected_patterns: Optional[Path] = None,
+) -> Dict[str, Any]:
+    dyn_pairs, validated_choices, rec_mod = _normalize_dynamic_tournament_payload(
+        payload, card_meta, default_modality
+    )
     return record_tournament_results(dyn_pairs, validated_choices, rec_mod, feedback_log, rejected_patterns)
 
 
@@ -2855,6 +3125,7 @@ def build_tournament_server(
     show_picker: bool = False,
     history_refs: Optional[List[Dict[str, Any]]] = None,
     history_entries: Optional[List[Dict[str, Any]]] = None,
+    stay_open: bool = False,
 ) -> Tuple[ThreadingHTTPServer, str, str, threading.Event, Dict[str, Any]]:
     session_token = secrets.token_urlsafe(32)
     script_nonce = secrets.token_urlsafe(16)
@@ -2879,12 +3150,15 @@ def build_tournament_server(
         show_picker=show_picker,
         history_refs=history_refs,
         history_entries=history_entries,
+        stay_open=stay_open,
     ).encode("utf-8")
     done_event = threading.Event()
     result_box: Dict[str, Any] = {}
     submit_lock = threading.Lock()
     cards_lock = threading.Lock()
     submitted_flag = {"done": False}
+    submit_count = {"n": 0}
+    seen_submit_digests: Set[str] = set()
     upload_lock = threading.Lock()
     upload_count = {"n": 0}
     rate_lock = threading.Lock()
@@ -3016,7 +3290,7 @@ def build_tournament_server(
                 if len(fetch_sites) != 1 or fetch_sites[0].strip().lower() not in ("same-origin", "none"):
                     self._send_json(403, {"status": "FAIL", "error": "Cross-site request refused"})
                     return
-            if self.path not in ("/submit", "/upload-ref", "/rate-card", "/request-variants"):
+            if self.path not in ("/submit", "/upload-ref", "/rate-card", "/request-variants", "/close"):
                 self._send_json(404, {"status": "FAIL", "error": "Not found"})
                 return
             tokens = self.headers.get_all("X-VC-Token")
@@ -3128,6 +3402,27 @@ def build_tournament_server(
                     self._send_json(200, saved)
                 return
 
+            if self.path == "/close":
+                payload = self._read_json_body(256)
+                if payload is None:
+                    return
+                if not isinstance(payload, dict):
+                    self._send_json(400, {"status": "FAIL", "error": "Close payload must be a JSON object"})
+                    return
+                if not stay_open:
+                    self._send_json(400, {"status": "FAIL", "error": "Manual close is disabled in single-submit mode"})
+                    return
+                with submit_lock:
+                    result_box.setdefault("status", "PASS")
+                    result_box["closed_by_user"] = True
+                    try:
+                        self._send_json(200, {"status": "PASS", "closed": True})
+                    except (BrokenPipeError, ConnectionResetError, OSError):
+                        pass
+                    finally:
+                        done_event.set()
+                return
+
             payload = self._read_json_body(MAX_SUBMIT_BYTES)
             if payload is None:
                 return
@@ -3137,26 +3432,68 @@ def build_tournament_server(
                     self._send_json(400, {"status": "FAIL", "error": "Dynamic mode is disabled when picker is skipped"})
                     return
                 with submit_lock:
-                    if submitted_flag["done"]:
+                    if not stay_open and submitted_flag["done"]:
                         self._send_json(409, {"status": "FAIL", "error": "Tournament already submitted"})
+                        return
+                    if stay_open and submit_count["n"] >= MAX_SUBMITS_PER_SESSION:
+                        self._send_json(429, {"status": "FAIL", "error": "Session quiz limit reached"})
                         return
                     with cards_lock:
                         meta_snap = dict(card_meta)
                     try:
-                        summary = record_dynamic_tournament_results(
-                            payload, meta_snap, modality, feedback_log, rejected_patterns
+                        dyn_pairs, dyn_choices, rec_mod = _normalize_dynamic_tournament_payload(
+                            payload, meta_snap, modality
+                        )
+                    except (ValueError, RecursionError) as exc:
+                        self._send_json(400, {"status": "FAIL", "error": sanitize_untrusted_text(str(exc), max_len=240)})
+                        return
+                    canon_dyn = {
+                        "modality": rec_mod,
+                        "choices": sorted(
+                            [
+                                {
+                                    "round_index": c["round_index"],
+                                    "card_a_id": p["card_a"]["id"],
+                                    "card_b_id": p["card_b"]["id"],
+                                    "winner": c["winner"],
+                                    "tags": sorted(c["tags"]),
+                                    "note": c["note"],
+                                }
+                                for p, c in zip(dyn_pairs, dyn_choices)
+                            ],
+                            key=lambda x: x["round_index"],
+                        ),
+                    }
+                    replay_sig = hashlib.sha256(
+                        ("dyn:" + json.dumps(canon_dyn, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)).encode("utf-8")
+                    ).hexdigest()
+                    if stay_open and replay_sig in seen_submit_digests:
+                        self._send_json(409, {"status": "FAIL", "error": "Duplicate submission replay refused"})
+                        return
+                    try:
+                        summary = record_tournament_results(
+                            dyn_pairs, dyn_choices, rec_mod, feedback_log, rejected_patterns
                         )
                     except (ValueError, RecursionError, OSError) as exc:
                         self._send_json(400, {"status": "FAIL", "error": sanitize_untrusted_text(str(exc), max_len=240)})
                         return
                     submitted_flag["done"] = True
-                    result_box.update(summary)
+                    cli_summary = {k: v for k, v in summary.items() if k != "history_entries"}
+                    if stay_open:
+                        seen_submit_digests.add(replay_sig)
+                        submit_count["n"] += 1
+                        result_box["status"] = "PASS"
+                        result_box["sessions_completed"] = submit_count["n"]
+                        result_box["last_summary"] = cli_summary
+                    else:
+                        result_box.update(cli_summary)
                     try:
                         self._send_json(200, summary)
                     except (BrokenPipeError, ConnectionResetError, OSError):
                         pass
                     finally:
-                        done_event.set()
+                        if not stay_open:
+                            done_event.set()
                 return
             try:
                 choices = _validate_choices_payload(
@@ -3167,8 +3504,32 @@ def build_tournament_server(
                 return
 
             with submit_lock:
-                if submitted_flag["done"]:
+                if not stay_open and submitted_flag["done"]:
                     self._send_json(409, {"status": "FAIL", "error": "Tournament already submitted"})
+                    return
+                if stay_open and submit_count["n"] >= MAX_SUBMITS_PER_SESSION:
+                    self._send_json(429, {"status": "FAIL", "error": "Session quiz limit reached"})
+                    return
+                canon_fix = {
+                    "pairs_sha256": _pairs_digest(pairs),
+                    "choices": sorted(
+                        [
+                            {
+                                "round_index": c["round_index"],
+                                "winner": c["winner"],
+                                "tags": sorted(c["tags"]),
+                                "note": c["note"],
+                            }
+                            for c in choices
+                        ],
+                        key=lambda x: x["round_index"],
+                    ),
+                }
+                replay_sig = hashlib.sha256(
+                    ("fix:" + json.dumps(canon_fix, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)).encode("utf-8")
+                ).hexdigest()
+                if stay_open and replay_sig in seen_submit_digests:
+                    self._send_json(409, {"status": "FAIL", "error": "Duplicate submission replay refused"})
                     return
                 try:
                     summary = record_tournament_results(pairs, choices, modality, feedback_log, rejected_patterns)
@@ -3176,13 +3537,22 @@ def build_tournament_server(
                     self._send_json(400, {"status": "FAIL", "error": sanitize_untrusted_text(str(exc), max_len=240)})
                     return
                 submitted_flag["done"] = True
-                result_box.update(summary)
+                cli_summary = {k: v for k, v in summary.items() if k != "history_entries"}
+                if stay_open:
+                    seen_submit_digests.add(replay_sig)
+                    submit_count["n"] += 1
+                    result_box["status"] = "PASS"
+                    result_box["sessions_completed"] = submit_count["n"]
+                    result_box["last_summary"] = cli_summary
+                else:
+                    result_box.update(cli_summary)
                 try:
                     self._send_json(200, summary)
                 except (BrokenPipeError, ConnectionResetError, OSError):
                     pass
                 finally:
-                    done_event.set()
+                    if not stay_open:
+                        done_event.set()
 
     class _StrictServer(ThreadingHTTPServer):
         allow_reuse_address = False
@@ -3190,6 +3560,17 @@ def build_tournament_server(
 
     server = _StrictServer(("127.0.0.1", 0), _Handler)
     return server, session_token, script_nonce, done_event, result_box
+
+
+def _finalize_session_exit(finished: bool, result_box: Dict[str, Any], timeout: int) -> int:
+    if not finished:
+        if result_box.get("sessions_completed", 0) > 0:
+            result_box["timed_out"] = True
+            print(json.dumps(result_box, indent=2))
+            return 0
+        return _fail(f"Tournament timed out after {timeout}s with no submission")
+    print(json.dumps(result_box, indent=2))
+    return 0
 
 
 def _fail(msg: str) -> int:
@@ -3210,6 +3591,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--paste-mode", action="store_true", help="Open directly on Paste Reference tab")
     parser.add_argument("--history-mode", action="store_true", help="Open directly on My History tab")
     parser.add_argument("--skip-picker", action="store_true", help="Skip upfront quiz category picker")
+    parser.add_argument("--exit-on-submit", action="store_true", help="Shut down server immediately after one quiz submission")
     parser.add_argument("--feedback-log", default=str(get_default_feedback_log()))
     parser.add_argument("--rejected-patterns", default=str(DEFAULT_REJECTED_PATTERNS))
     parser.add_argument("--static-html", default=None, help="Write standalone offline HTML quiz and exit")
@@ -3325,7 +3707,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         except (ValueError, FileNotFoundError, json.JSONDecodeError, RecursionError, OSError) as exc:
             return _fail(str(exc))
-        print(json.dumps(summary, indent=2))
+        cli_summary = {k: v for k, v in summary.items() if k != "history_entries"}
+        print(json.dumps(cli_summary, indent=2))
         return 0
 
     history_entries = load_past_feedback_history(feedback_log, history_refs)
@@ -3343,6 +3726,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             show_picker=not args.skip_picker,
             history_refs=history_refs,
             history_entries=history_entries,
+            stay_open=not args.exit_on_submit,
         )
     except (ValueError, OSError) as exc:
         return _fail(str(exc))
@@ -3367,10 +3751,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         server.server_close()
         thread.join(timeout=2.0)
 
-    if not finished:
-        return _fail(f"Tournament timed out after {args.timeout}s with no submission")
-    print(json.dumps(result_box, indent=2))
-    return 0
+    return _finalize_session_exit(finished, result_box, args.timeout)
 
 
 if __name__ == "__main__":

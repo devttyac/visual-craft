@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import base64
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import fcntl
 import hashlib
@@ -45,6 +46,7 @@ from visual_craft.taste_feedback import (
     append_feedback_batch,
     find_promotion_candidates,
     get_default_feedback_log,
+    load_banned_pattern_ids,
     load_feedback,
 )
 from visual_craft.vc_common import get_default_allowed_roots, sanitize_untrusted_text, validate_no_symlink_path
@@ -133,7 +135,90 @@ MAX_UPLOADS_PER_SESSION = 50
 MAX_RATES_PER_SESSION = 50
 MAX_VARIANTS_PER_SESSION = 50
 MAX_SUBMITS_PER_SESSION = 20
+GEN_BATCH_SIZE = 4
+MAX_GEN_BATCH_COUNT = 8
+MAX_GENERATED_IMAGES_PER_SESSION = 12
+MAX_GEN_REQUEST_BYTES = 1024
+MAX_RECIPE_BYTES = 16384
+MAX_USER_GENERATED = 64
 MAX_VARIANTS_LOG_BYTES = 2 * 1024 * 1024
+
+_MODALITY_ASPECT_RATIOS: Dict[str, str] = {
+    "ui": "16:9",
+    "deck": "16:9",
+    "image": "4:3",
+    "gif": "16:9",
+    "video": "16:9",
+}
+
+_MODALITY_PROMPT_FRAMES: Dict[str, str] = {
+    "ui": "High-craft Dribbble-grade studio UI design showcase shot on subtle framed studio backdrop, crisp typography, realistic structured content, zero lorem ipsum, zero watermarks",
+    "deck": "Executive presentation slide design showcase, widescreen 16:9 composition, crisp typographic hierarchy, disciplined grid, zero lorem ipsum, zero watermarks",
+    "image": "Museum-grade editorial raster visual study, dramatic natural lighting, rich material texture, balanced composition, zero text overlays, zero watermarks",
+    "gif": "Clean motion storyboard keyframe showcasing kinetic UI transition states, crisp vector geometry, balanced spacing, high contrast, zero watermarks",
+    "video": "Cinema-grade product motion frame study, depth of field, intentional color grading, clean focal hierarchy, zero subtitles, zero watermarks",
+}
+
+_FRESH_STYLE_DIRECTIONS: Tuple[Dict[str, Any], ...] = (
+    {
+        "id": "warm-ivory-editorial",
+        "title": "Warm Ivory Editorial",
+        "prompt": "warm ivory paper canvas, deep charcoal ink typography, terracotta accent, generous negative space, crisp hairline dividers",
+        "axes": {"polarity": "light", "palette": "warm-ivory-terracotta", "density": "airy"},
+        "style_tags": ["editorial-airy", "warm-ivory", "terracotta-accent"],
+    },
+    {
+        "id": "obsidian-precision-dark",
+        "title": "Obsidian Precision Dark",
+        "prompt": "deep obsidian slate background, crisp luminous silver-white type, subtle emerald signal accents, disciplined hairline cards",
+        "axes": {"polarity": "dark", "palette": "obsidian-emerald", "density": "structured"},
+        "style_tags": ["obsidian-dark", "precision-grid", "emerald-accent"],
+    },
+    {
+        "id": "swiss-cobalt-grid",
+        "title": "Swiss Cobalt Grid",
+        "prompt": "pure crisp cool white background, international Swiss modular grid, bold cobalt blue focal data accent, tight geometric alignment",
+        "axes": {"polarity": "light", "palette": "swiss-cobalt", "density": "structured"},
+        "style_tags": ["swiss-grid", "cobalt-accent", "crisp-hierarchy"],
+    },
+    {
+        "id": "forest-brass-atelier",
+        "title": "Forest Brass Atelier",
+        "prompt": "deep forest green surface, muted antique brass highlights, warm cream serif display typography, quiet luxury restraint",
+        "axes": {"polarity": "dark", "palette": "forest-brass", "density": "airy"},
+        "style_tags": ["forest-green", "brass-accent", "serif-editorial"],
+    },
+    {
+        "id": "tactile-stone-bento",
+        "title": "Tactile Stone Bento",
+        "prompt": "soft warm stone neutral canvas, crisp tactile bento card hierarchy, muted amber metric highlights, subtle elevation depth",
+        "axes": {"polarity": "light", "palette": "stone-amber", "density": "balanced"},
+        "style_tags": ["bento-grid", "warm-stone", "tactile-depth"],
+    },
+    {
+        "id": "architectural-monochrome",
+        "title": "Architectural Monochrome",
+        "prompt": "stark architectural off-white and graphite monochrome, dramatic typographic scale contrast, zero decorative gradients",
+        "axes": {"polarity": "light", "palette": "graphite-mono", "density": "airy"},
+        "style_tags": ["monochrome", "typographic-minimal", "high-contrast"],
+    },
+    {
+        "id": "midnight-indigo-glass",
+        "title": "Midnight Indigo Glass",
+        "prompt": "deep midnight indigo atmospheric canvas, restrained frosted translucent panels, crisp ice-blue focal indicators, calm depth",
+        "axes": {"polarity": "dark", "palette": "midnight-indigo", "density": "balanced"},
+        "style_tags": ["midnight-dark", "frosted-panel", "ice-blue"],
+    },
+    {
+        "id": "nordic-sage-clean",
+        "title": "Nordic Sage Clean",
+        "prompt": "pale chalk-gray Nordic canvas, muted sage green botanical accents, generous rounded card padding, calm scannable metrics",
+        "axes": {"polarity": "light", "palette": "nordic-sage", "density": "airy"},
+        "style_tags": ["nordic-clean", "sage-accent", "calm-minimal"],
+    },
+)
+VALID_STYLE_IDS: Tuple[str, ...] = tuple(d["id"] for d in _FRESH_STYLE_DIRECTIONS)
+_STYLE_BY_ID: Dict[str, Dict[str, Any]] = {d["id"]: d for d in _FRESH_STYLE_DIRECTIONS}
 MIN_ROUNDS = 1
 MAX_ROUNDS = 16
 MIN_TIMEOUT = 10
@@ -608,6 +693,451 @@ def load_user_liked_refs(
     return load_user_refs(refs_dir, bucket="likes", id_prefix="uref", allowed_roots=allowed_roots)
 
 
+def _build_fresh_sample_specs(
+    modality: str,
+    category: str,
+    count: int,
+    seed: int,
+    styles: Optional[List[str]] = None,
+) -> List[Dict[str, Any]]:
+    """Build strictly static, allowlisted studio image specs with zero untrusted user text."""
+    rng = random.Random(seed)
+    targets: List[Tuple[str, str]] = []
+    if modality != "all" and category != "all":
+        if category not in MODALITY_CATEGORIES[modality]:
+            raise ValueError(f"Category {category!r} does not belong to modality {modality!r}")
+        targets = [(modality, category)]
+    elif modality != "all":
+        cats = list(MODALITY_CATEGORIES[modality])
+        rng.shuffle(cats)
+        targets = [(modality, c) for c in cats]
+    elif category != "all":
+        owner_mod = next((m for m, cats in MODALITY_CATEGORIES.items() if category in cats), None)
+        if not owner_mod:
+            raise ValueError(f"Unsupported category: {category!r}")
+        targets = [(owner_mod, category)]
+    else:
+        all_pairs = [(m, c) for m in VALID_MODALITIES for c in MODALITY_CATEGORIES[m]]
+        rng.shuffle(all_pairs)
+        targets = all_pairs
+
+    if styles:
+        clean_styles: List[str] = []
+        for s in styles:
+            if not isinstance(s, str) or s not in _STYLE_BY_ID:
+                raise ValueError(f"Unsupported style id: {s!r}")
+            if s not in clean_styles:
+                clean_styles.append(s)
+        dirs = [_STYLE_BY_ID[s] for s in clean_styles]
+    else:
+        dirs = list(_FRESH_STYLE_DIRECTIONS)
+        rng.shuffle(dirs)
+    specs: List[Dict[str, Any]] = []
+    for i in range(count):
+        mod, cat = targets[i % len(targets)]
+        d = dirs[i % len(dirs)]
+        mod_label = MODALITY_LABELS[mod]
+        cat_label = CATEGORY_LABELS[cat]
+        frame_desc = _MODALITY_PROMPT_FRAMES[mod]
+        prompt = f"{frame_desc}. Artifact type: {mod_label}. Category: {cat_label}. Visual direction: {d['prompt']}."
+        specs.append({
+            "modality": mod,
+            "category": cat,
+            "style_id": d["id"],
+            "title": f"{d['title']} {cat_label}",
+            "prompt": prompt,
+            "axes": dict(d["axes"]),
+            "style_tags": list(d["style_tags"]),
+            "aspect_ratio": _MODALITY_ASPECT_RATIOS.get(mod, "16:9"),
+            "seed": seed,
+        })
+    return specs
+
+
+def _atomic_write_recipe_json(target: Path, payload: Dict[str, Any]) -> None:
+    raw = json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False).encode("utf-8")
+    if len(raw) > MAX_RECIPE_BYTES:
+        raise ValueError("Recipe JSON exceeds size limit")
+    fd, raw_tmp = tempfile.mkstemp(dir=str(target.parent), prefix=".vc_rcp_", suffix=".tmp")
+    tmp_path = Path(raw_tmp)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fd = -1
+            fh.write(raw)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, target)
+        tmp_path = None
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def _read_sidecar_recipe(img_path: Path, allowed_root: Path) -> Optional[Dict[str, Any]]:
+    recipe_path = img_path.with_suffix(".json")
+    try:
+        if not recipe_path.exists() or recipe_path.is_symlink() or not recipe_path.is_file():
+            return None
+        resolved = validate_no_symlink_path(recipe_path, must_exist=True, allowed_suffixes=(".json",), allowed_roots=(allowed_root,))
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(str(resolved), flags)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_RECIPE_BYTES:
+                return None
+            with os.fdopen(fd, "rb") as fh:
+                fd = -1
+                raw = fh.read(MAX_RECIPE_BYTES + 1)
+        finally:
+            if fd >= 0:
+                os.close(fd)
+        if len(raw) > MAX_RECIPE_BYTES:
+            return None
+        parsed = _strict_json_no_dupes(raw.decode("utf-8"))
+        return parsed if isinstance(parsed, dict) else None
+    except (ValueError, OSError, UnicodeDecodeError, RecursionError):
+        return None
+
+
+def _read_active_hard_blocks(rejected_patterns: Optional[Path]) -> List[str]:
+    if rejected_patterns is None:
+        return []
+    try:
+        roots = (DATA_DIR,) if os.path.abspath(str(rejected_patterns)) == os.path.abspath(str(DEFAULT_REJECTED_PATTERNS)) else None
+        ids = load_banned_pattern_ids(rejected_patterns, allowed_roots=roots)
+        return sorted(sanitize_untrusted_text(rid, max_len=64) for rid in ids if rid)
+    except (ValueError, FileNotFoundError, OSError, UnicodeDecodeError):
+        return []
+
+
+def build_taste_profile_summary(
+    feedback_log: Path,
+    rejected_patterns: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Summarize active likes, dislikes, promotion candidates, and hard blocks with deterministic hash."""
+    degraded = False
+    try:
+        entries = load_feedback(feedback_log)
+    except FileNotFoundError:
+        entries = []
+    except (ValueError, OSError):
+        entries = []
+        degraded = True
+    likes = 0
+    dislikes = 0
+    like_tags: Counter[str] = Counter()
+    dislike_tags: Counter[str] = Counter()
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        verdict = str(e.get("verdict", "")).strip().lower()
+        raw_tags = e.get("tags") if isinstance(e.get("tags"), list) else []
+        norm_tags = list(dict.fromkeys(
+            t for t in (_normalize_single_tag(x) for x in raw_tags[:8] if isinstance(x, str)) if t
+        ))
+        if verdict == "like":
+            likes += 1
+            for tg in norm_tags:
+                if not tg.startswith("cat-"):
+                    like_tags[tg] += 1
+        elif verdict == "dislike":
+            dislikes += 1
+            for tg in norm_tags:
+                if not tg.startswith("cat-"):
+                    dislike_tags[tg] += 1
+    try:
+        prom = find_promotion_candidates(entries, min_count=2, rejected_patterns_path=rejected_patterns)
+        prom_items = [
+            {"id": sanitize_untrusted_text(str(c.get("id", "")), max_len=64), "count": int(c.get("occurrences", c.get("count", 0)))}
+            for c in (prom.get("candidates") or [])[:8]
+            if isinstance(c, dict) and c.get("id")
+        ]
+    except (ValueError, FileNotFoundError, OSError):
+        prom_items = []
+        degraded = True
+    hard_blocks = _read_active_hard_blocks(rejected_patterns)
+    top_liked = [{"tag": k, "count": v} for k, v in sorted(like_tags.items(), key=lambda kv: (-kv[1], kv[0]))[:8]]
+    top_disliked = [{"tag": k, "count": v} for k, v in sorted(dislike_tags.items(), key=lambda kv: (-kv[1], kv[0]))[:8]]
+    core: Dict[str, Any] = {
+        "likes_count": likes,
+        "dislikes_count": dislikes,
+        "top_liked_tags": top_liked,
+        "top_disliked_tags": top_disliked,
+        "promotion_candidates": prom_items,
+        "active_hard_blocks": hard_blocks,
+        "degraded": degraded,
+    }
+    canon = json.dumps(core, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    core["profile_sha256"] = hashlib.sha256(canon.encode("utf-8")).hexdigest()
+    return core
+
+
+def load_user_generated_cards(
+    refs_dir: Path,
+    *,
+    allowed_roots: Optional[Tuple[Path, ...]] = None,
+) -> List[Dict[str, Any]]:
+    """Safely load previously generated studio samples from generated/<modality>/<category>/ (newest-first)."""
+    try:
+        resolved_refs = validate_no_symlink_path(refs_dir, must_exist=False, allowed_roots=allowed_roots)
+    except ValueError:
+        return []
+    gen_root = resolved_refs / "generated"
+    if not gen_root.exists() or gen_root.is_symlink() or not gen_root.is_dir():
+        return []
+    candidates: List[Tuple[float, str, Path, str, str]] = []
+    try:
+        mod_entries = sorted(gen_root.iterdir(), key=lambda p: p.name.lower())
+    except OSError:
+        return []
+    for mod_dir in mod_entries:
+        if mod_dir.is_symlink() or not mod_dir.is_dir():
+            continue
+        mod = mod_dir.name.lower()
+        if mod not in VALID_MODALITIES:
+            continue
+        try:
+            cat_entries = sorted(mod_dir.iterdir(), key=lambda p: p.name.lower())
+        except OSError:
+            continue
+        for cat_dir in cat_entries:
+            if cat_dir.is_symlink() or not cat_dir.is_dir():
+                continue
+            cat = cat_dir.name.lower()
+            if cat not in MODALITY_CATEGORIES[mod]:
+                continue
+            try:
+                files = list(cat_dir.iterdir())
+            except OSError:
+                continue
+            for fpath in files:
+                if fpath.is_symlink() or not fpath.is_file() or fpath.suffix.lower() not in ALLOWED_IMAGE_SUFFIXES:
+                    continue
+                try:
+                    mtime = fpath.lstat().st_mtime
+                except OSError:
+                    continue
+                candidates.append((mtime, fpath.name.lower(), fpath, mod, cat))
+
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    found: List[Dict[str, Any]] = []
+    for _mtime, _name, fpath, mod, cat in candidates:
+        if len(found) >= MAX_USER_GENERATED:
+            break
+        try:
+            _raw, mime, _ext = _read_regular_image_bytes(fpath, allowed_roots=(resolved_refs,))
+        except (ValueError, OSError):
+            continue
+        idx = len(found) + 1
+        cat_label = CATEGORY_LABELS.get(cat, cat)
+        actual_sha = hashlib.sha256(_raw).hexdigest()
+        recipe = _read_sidecar_recipe(fpath, resolved_refs)
+        title = f"Fresh {cat_label} #{idx}"
+        axes: Dict[str, str] = {"style_ref": f"generated-{cat}"}
+        style_tags = ["fresh-generated", cat]
+        style_id = ""
+        img_sha = actual_sha
+        has_recipe = False
+        if (
+            recipe is not None
+            and isinstance(recipe.get("image_sha256"), str)
+            and re.fullmatch(r"[0-9a-f]{64}", recipe["image_sha256"])
+            and hmac.compare_digest(recipe["image_sha256"], actual_sha)
+        ):
+            has_recipe = True
+            if isinstance(recipe.get("title"), str) and recipe["title"].strip():
+                title = recipe["title"]
+            if isinstance(recipe.get("style_id"), str) and recipe["style_id"] in _STYLE_BY_ID:
+                style_id = recipe["style_id"]
+            if isinstance(recipe.get("axes"), dict):
+                axes = {
+                    ak: _normalize_single_tag(av)
+                    for ak, av in list(recipe["axes"].items())[:8]
+                    if isinstance(ak, str) and _SAFE_KEY_RE.match(ak) and isinstance(av, str) and _normalize_single_tag(av)
+                } or axes
+            if isinstance(recipe.get("style_tags"), list):
+                parsed_tags = [t for t in (_normalize_single_tag(x) for x in recipe["style_tags"][:8] if isinstance(x, str)) if t]
+                if parsed_tags:
+                    style_tags = parsed_tags
+        found.append({
+            "id": f"ugn-{idx:03d}",
+            "modality": mod,
+            "category": cat,
+            "style_id": style_id,
+            "title": _sanitize_note(title, max_len=80),
+            "axes": axes,
+            "style_tags": style_tags,
+            "path": str(fpath.resolve()),
+            "mime": mime,
+            "source": "generated",
+            "has_recipe": has_recipe,
+            "image_sha256": img_sha,
+        })
+    return found
+
+
+def _default_provider_image_generator(
+    *,
+    prompt: str,
+    output_path: Path,
+    aspect_ratio: str,
+    allowed_roots: Tuple[Path, ...],
+    provider_name: str,
+    proxy_url: Optional[str] = None,
+) -> Dict[str, Any]:
+    from visual_craft import image_providers
+
+    return image_providers.generate_image(
+        prompt=prompt,
+        output_path=output_path,
+        provider_name=provider_name,
+        proxy_url=proxy_url,
+        aspect_ratio=aspect_ratio,
+        image_size="1K",
+        mime_type="image/png",
+        timeout=90,
+        allowed_roots=allowed_roots,
+    )
+
+
+def generate_fresh_sample_batch(
+    refs_dir: Path,
+    modality: str,
+    category: str,
+    count: int = GEN_BATCH_SIZE,
+    *,
+    seed: Optional[int] = None,
+    styles: Optional[List[str]] = None,
+    recreated_from: Optional[str] = None,
+    image_generator_fn: Optional[Any] = None,
+    provider_name: str = "gemini",
+    proxy_url: Optional[str] = None,
+    allowed_roots: Optional[Tuple[Path, ...]] = None,
+) -> Tuple[List[Dict[str, Any]], int, str]:
+    """Generate count fresh studio PNG samples + sidecar recipe JSONs concurrently."""
+    if modality not in MODALITY_CHOICES:
+        raise ValueError(f"Unsupported modality: {modality!r}")
+    if category not in CATEGORY_CHOICES:
+        raise ValueError(f"Unsupported category: {category!r}")
+    if isinstance(count, bool) or not isinstance(count, int) or not (1 <= count <= MAX_GEN_BATCH_COUNT):
+        raise ValueError(f"count must be an integer between 1 and {MAX_GEN_BATCH_COUNT}")
+
+    resolved_refs = _ensure_private_dir(refs_dir, allowed_roots=allowed_roots)
+    gen_seed = seed if seed is not None else secrets.randbits(32)
+    specs = _build_fresh_sample_specs(modality, category, count, gen_seed, styles=styles)
+    now_dt = dt.datetime.now(dt.timezone.utc)
+    ts = now_dt.strftime("%Y%m%d%H%M%S")
+    created_at = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    safe_recreated = recreated_from if (isinstance(recreated_from, str) and _SAFE_CARD_ID_RE.match(recreated_from)) else None
+
+    prepared: List[Tuple[Dict[str, Any], Path, Path]] = []
+    for spec in specs:
+        cat_dir = _ensure_private_dir(
+            resolved_refs / "generated" / spec["modality"] / spec["category"],
+            allowed_roots=(resolved_refs,),
+        )
+        fname = f"gen-{ts}-{secrets.token_hex(4)}.png"
+        out_path = cat_dir / fname
+        prepared.append((spec, cat_dir, out_path))
+
+    def _run_one(item: Tuple[Dict[str, Any], Path, Path]) -> Dict[str, Any]:
+        spec, cat_dir, out_path = item
+        if image_generator_fn is not None:
+            image_generator_fn(
+                prompt=spec["prompt"],
+                output_path=out_path,
+                aspect_ratio=spec["aspect_ratio"],
+                allowed_roots=(resolved_refs,),
+            )
+        else:
+            _default_provider_image_generator(
+                prompt=spec["prompt"],
+                output_path=out_path,
+                aspect_ratio=spec["aspect_ratio"],
+                allowed_roots=(resolved_refs,),
+                provider_name=provider_name,
+                proxy_url=proxy_url,
+            )
+        try:
+            raw_img, verified_mime, _ext = _read_regular_image_bytes(out_path, allowed_roots=(cat_dir,))
+            img_sha = hashlib.sha256(raw_img).hexdigest()
+            chmod_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            cfd = os.open(str(out_path), chmod_flags)
+            try:
+                if stat.S_ISREG(os.fstat(cfd).st_mode):
+                    os.fchmod(cfd, 0o600)
+            finally:
+                os.close(cfd)
+            recipe_path = out_path.with_suffix(".json")
+            recipe_payload: Dict[str, Any] = {
+                "schema_version": "1.0",
+                "created_at": created_at,
+                "modality": spec["modality"],
+                "category": spec["category"],
+                "style_id": spec["style_id"],
+                "title": spec["title"],
+                "prompt": spec["prompt"],
+                "axes": spec["axes"],
+                "style_tags": spec["style_tags"],
+                "aspect_ratio": spec["aspect_ratio"],
+                "seed": spec["seed"],
+                "provider": provider_name if image_generator_fn is None else "stub",
+                "image_sha256": img_sha,
+                "recreated_from": safe_recreated,
+            }
+            _atomic_write_recipe_json(recipe_path, recipe_payload)
+        except Exception:
+            try:
+                out_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        rel_img = str(out_path.relative_to(resolved_refs))
+        rel_rcp = str(recipe_path.relative_to(resolved_refs))
+        cid = f"ugn-live-{secrets.token_hex(6)}"
+        return {
+            "id": cid,
+            "modality": spec["modality"],
+            "category": spec["category"],
+            "style_id": spec["style_id"],
+            "title": spec["title"],
+            "axes": spec["axes"],
+            "style_tags": spec["style_tags"],
+            "path": str(out_path.resolve()),
+            "rel_path": rel_img,
+            "recipe_file": rel_rcp,
+            "has_recipe": True,
+            "image_sha256": img_sha,
+            "seed": spec["seed"],
+            "mime": verified_mime,
+            "source": "generated",
+        }
+
+    created: List[Dict[str, Any]] = []
+    errors: List[str] = []
+    with ThreadPoolExecutor(max_workers=min(4, len(prepared))) as pool:
+        futs = [pool.submit(_run_one, item) for item in prepared]
+        for fut in futs:
+            try:
+                created.append(fut.result())
+            except Exception as exc:
+                errors.append(sanitize_untrusted_text(str(exc), max_len=200))
+    if not created:
+        msg = errors[0] if errors else "Image generation failed"
+        raise RuntimeError(msg)
+    last_err = errors[0] if errors else ""
+    return created, len(errors), last_err
+
+
 def _format_history_entry(entry: Dict[str, Any], rel_to_cid: Dict[str, str]) -> Dict[str, Any]:
     raw_preview = entry.get("preview_path")
     img_src = ""
@@ -868,6 +1398,9 @@ def render_tournament_html(
     history_refs: Optional[List[Dict[str, Any]]] = None,
     history_entries: Optional[List[Dict[str, Any]]] = None,
     stay_open: bool = False,
+    can_generate: bool = False,
+    max_generated: int = MAX_GENERATED_IMAGES_PER_SESSION,
+    taste_profile: Optional[Dict[str, Any]] = None,
 ) -> str:
     safe_modality = html.escape(modality, quote=True)
     safe_nonce = html.escape(script_nonce, quote=True)
@@ -893,6 +1426,12 @@ def render_tournament_html(
             "style_tags": card.get("style_tags", []),
             "source": card.get("source", "bundled"),
         }
+        if card.get("style_id"):
+            packed["style_id"] = str(card["style_id"])
+        if card.get("has_recipe"):
+            packed["hasRecipe"] = True
+        if card.get("image_sha256"):
+            packed["imageSha256"] = str(card["image_sha256"])
         if card.get("path"):
             packed["imgSrc"] = static_data_uris[cid] if (static_mode and cid in static_data_uris) else f"/img/{cid}"
         else:
@@ -938,10 +1477,14 @@ def render_tournament_html(
         "staticMode": static_mode,
         "stayOpen": bool(stay_open and not static_mode),
         "showPicker": bool(show_picker and not static_mode),
+        "canGenerate": bool(can_generate and not static_mode and max_generated > 0),
+        "maxGenerated": int(max_generated) if (can_generate and not static_mode and max_generated > 0) else 0,
         "startTab": normalized_start_tab,
         "token": "" if static_mode else session_token,
         "chips": list(REASON_CHIPS),
         "pasteChips": list(PASTE_STYLE_CHIPS),
+        "styles": [{"id": d["id"], "title": d["title"]} for d in _FRESH_STYLE_DIRECTIONS],
+        "tasteProfile": {} if static_mode else (taste_profile or {}),
         "modalities": [{"id": m, "label": MODALITY_LABELS[m]} for m in VALID_MODALITIES],
         "categories": [
             {
@@ -992,6 +1535,13 @@ def render_tournament_html(
     submitGen: 0,
     sessionEnded: false,
     showTags: false,
+    seenPairs: new Set(),
+    genRemaining: PAYLOAD.maxGenerated || 0,
+    generating: false,
+    batchMod: "all",
+    batchCat: "all",
+    batchStyles: new Set(),
+    batchCount: 4,
     browseModality: "all",
     browseCat: null,
     browseStatus: "",
@@ -1195,6 +1745,32 @@ def render_tournament_html(
     }}
     head.appendChild(fRow);
     historyRoot.appendChild(head);
+    const tp = PAYLOAD.tasteProfile || {{}};
+    if (tp && tp.profile_sha256) {{
+      const tpCard = el("div", "paste-card");
+      tpCard.id = "taste-profile-card";
+      tpCard.style.margin = "14px 0 18px";
+      tpCard.appendChild(el("h3", "history-h3", "Active Taste Profile (Applied on Next /visual-craft Run)"));
+      tpCard.appendChild(el("div", "meta", "Fingerprint: " + String(tp.profile_sha256).slice(0, 12) + " | Likes logged: " + (tp.likes_count || 0) + " | Dislikes logged: " + (tp.dislikes_count || 0) + (tp.degraded ? " | Warning: feedback log degraded" : "")));
+      const _pillRow = (label, items, cls) => {{
+        const row = el("div", "paste-row");
+        row.appendChild(el("span", "meta", label + ":"));
+        if (!items || !items.length) {{
+          row.appendChild(el("span", "meta", "None yet"));
+        }} else {{
+          for (const it of items) {{
+            const txt = typeof it === "string" ? it : (it.tag || it.id) + " (" + it.count + ")";
+            row.appendChild(el("span", "badge " + cls, txt));
+          }}
+        }}
+        tpCard.appendChild(row);
+      }};
+      _pillRow("Liked Signals (Creative Director & V2)", tp.top_liked_tags || [], "badge-like");
+      _pillRow("Disliked Signals (Penalized in V2)", tp.top_disliked_tags || [], "badge-dislike");
+      _pillRow("Hard-Blocked in V1 (rejected-patterns)", tp.active_hard_blocks || [], "badge-dislike");
+      _pillRow("Ready to Promote (2+ Dislikes)", tp.promotion_candidates || [], "badge-mixed");
+      historyRoot.appendChild(tpCard);
+    }}
 
     const refs = (PAYLOAD.historyRefs || []).filter(r =>
       (state.historyVerdict === "all" || r.rating === state.historyVerdict) &&
@@ -1265,11 +1841,12 @@ def render_tournament_html(
     }}
   }}
 
-  function buildDynamicPairs(mod, cat, roundCount) {{
+  function buildDynamicPairs(mod, cat, roundCount, preferredIds) {{
     const pool = (PAYLOAD.browseCards || []).filter(c =>
       (mod === "all" || c.modality === mod) && (cat === "all" || c.category === cat)
     );
     if (pool.length < 2) return [];
+    const pref = (preferredIds instanceof Set && preferredIds.size) ? preferredIds : null;
     const byMod = {{}};
     for (const c of pool) {{
       const m = c.modality || "ui";
@@ -1296,28 +1873,37 @@ def render_tournament_html(
     const useMods = modBuckets.length ? modBuckets : [[pool]];
     const modPos = useMods.map(() => 0);
     const out = [];
+    const pickedSigs = new Set();
     let lastSig = "";
     for (let i = 0; i < roundCount; i += 1) {{
       const mi = i % useMods.length;
       const subList = useMods[mi];
       const sub = subList[modPos[mi] % subList.length];
       modPos[mi] += 1;
-      let a = sub[0];
-      let b = sub[1];
-      for (let t = 0; t < 20; t += 1) {{
-        const i1 = Math.floor(Math.random() * sub.length);
-        let i2 = Math.floor(Math.random() * sub.length);
-        if (i2 === i1) i2 = (i1 + 1) % sub.length;
-        const candA = sub[i1];
-        const candB = sub[i2];
-        const sig = [candA.id, candB.id].sort().join("|");
-        if (sig !== lastSig || t === 19) {{
-          a = candA;
-          b = candB;
-          lastSig = sig;
-          break;
+      const allCand = [];
+      for (let x = 0; x < sub.length; x += 1) {{
+        for (let y = x + 1; y < sub.length; y += 1) {{
+          const ca = sub[x];
+          const cb = sub[y];
+          const sig = [ca.id, cb.id].sort().join("|");
+          const hasPref = pref ? (pref.has(ca.id) || pref.has(cb.id)) : false;
+          const bothPref = pref ? (pref.has(ca.id) && pref.has(cb.id)) : false;
+          const seen = state.seenPairs.has(sig);
+          allCand.push({{ ca, cb, sig, hasPref, bothPref, seen, used: pickedSigs.has(sig) }});
         }}
       }}
+      let tier = allCand.filter(c => c.bothPref && !c.used && !c.seen);
+      if (!tier.length) tier = allCand.filter(c => c.hasPref && !c.used && !c.seen);
+      if (!tier.length) tier = allCand.filter(c => !c.used && !c.seen);
+      if (!tier.length) tier = allCand.filter(c => !c.used);
+      if (!tier.length) tier = allCand.filter(c => c.sig !== lastSig);
+      if (!tier.length) tier = allCand;
+      const pick = tier[Math.floor(Math.random() * tier.length)];
+      const flip = Math.random() < 0.5;
+      const a = flip ? pick.cb : pick.ca;
+      const b = flip ? pick.ca : pick.cb;
+      pickedSigs.add(pick.sig);
+      lastSig = pick.sig;
       out.push({{
         round_index: i,
         category: a.category === b.category ? a.category : "",
@@ -1326,6 +1912,69 @@ def render_tournament_html(
       }});
     }}
     return out;
+  }}
+
+  function generateAndStartQuiz(mod, cat, rounds, statusEl, triggerBtn, fallbackFn) {{
+    if (state.generating || state.sessionEnded || !PAYLOAD.canGenerate || !PAYLOAD.showPicker || state.genRemaining < 2) {{
+      if (typeof fallbackFn === "function") fallbackFn();
+      return;
+    }}
+    const myGen = state.submitGen;
+    const wantCount = Math.min({GEN_BATCH_SIZE}, state.genRemaining);
+    state.generating = true;
+    if (triggerBtn) triggerBtn.disabled = true;
+    if (statusEl) statusEl.textContent = "Generating " + wantCount + " fresh studio samples... (~10s)";
+    if (!state.sessionEnded && state.tab === "quiz") progressEl.textContent = "Generating...";
+    fetch("/generate-batch", {{
+      method: "POST",
+      headers: {{ "Content-Type": "application/json", "X-VC-Token": PAYLOAD.token }},
+      body: JSON.stringify({{ modality: mod, category: cat, count: wantCount }})
+    }}).then(r => r.json().then(j => ({{ ok: r.ok, status: r.status, data: j }})))
+      .then(res => {{
+        const canSwitchUi = myGen === state.submitGen && !state.sessionEnded && !state.submitting && state.tab === "quiz";
+        if (!res.ok || !Array.isArray(res.data.cards) || !res.data.cards.length) {{
+          if (typeof res.data.remaining === "number") state.genRemaining = res.data.remaining;
+          if (statusEl) statusEl.textContent = "Could not generate new samples (" + (res.data.error || "error") + "). Using unseen cards from your library.";
+          if (canSwitchUi && typeof fallbackFn === "function") fallbackFn();
+          return;
+        }}
+        state.genRemaining = typeof res.data.remaining === "number" ? res.data.remaining : Math.max(0, state.genRemaining - res.data.cards.length);
+        const prefIds = new Set();
+        for (const c of res.data.cards) {{
+          PAYLOAD.browseCards.push(c);
+          prefIds.add(c.id);
+        }}
+        if (!canSwitchUi) {{
+          if (statusEl) statusEl.textContent = "Saved " + res.data.cards.length + " fresh sample(s) to Browse Categories.";
+          return;
+        }}
+        const built = buildDynamicPairs(mod, cat, rounds, prefIds);
+        if (!built.length) {{
+          if (typeof fallbackFn === "function") fallbackFn();
+          return;
+        }}
+        state.activePairs = built;
+        state.dynamicMode = true;
+        state.pickerActive = false;
+        state.submitted = false;
+        state.idx = 0;
+        state.choices = [];
+        state.selectedTags.clear();
+        noteEl.value = "";
+        doneArea.classList.add("hidden");
+        if (quizPicker) quizPicker.classList.add("hidden");
+        quizArea.classList.remove("hidden");
+        toggleTagsBtn.classList.remove("hidden");
+        renderRound();
+      }})
+      .catch(() => {{
+        if (statusEl) statusEl.textContent = "Connection error generating fresh samples. Using existing library.";
+        if (myGen === state.submitGen && !state.sessionEnded && !state.submitting && state.tab === "quiz" && typeof fallbackFn === "function") fallbackFn();
+      }})
+      .finally(() => {{
+        state.generating = false;
+        if (triggerBtn) triggerBtn.disabled = false;
+      }});
   }}
 
   function renderQuizPicker() {{
@@ -1384,7 +2033,7 @@ def render_tournament_html(
       (state.pickModality === "all" || c.modality === state.pickModality) &&
       (state.pickCategory === "all" || c.category === state.pickCategory)
     ).length;
-    const status = el("div", "meta", matchCount + (matchCount === 1 ? " card" : " cards") + " available in this pool.");
+    const status = el("div", "meta", matchCount + (matchCount === 1 ? " card" : " cards") + " available in this pool." + (PAYLOAD.canGenerate ? (" Fresh AI budget: " + state.genRemaining + " / " + PAYLOAD.maxGenerated + " images left this session.") : ""));
     card.appendChild(status);
 
     const acts = el("div", "controls");
@@ -1411,6 +2060,13 @@ def render_tournament_html(
       renderRound();
     }});
     acts.appendChild(startBtn);
+    if (PAYLOAD.canGenerate && state.genRemaining >= 2) {{
+      const genBtn = el("button", "act", "Generate " + Math.min({GEN_BATCH_SIZE}, state.genRemaining) + " Fresh Samples & Start");
+      genBtn.type = "button";
+      genBtn.disabled = state.generating || state.sessionEnded;
+      genBtn.addEventListener("click", () => generateAndStartQuiz(state.pickModality, state.pickCategory, state.pickRounds, status, genBtn, () => startBtn.click()));
+      acts.appendChild(genBtn);
+    }}
     const pkBrowse = el("button", "act", "Browse Categories");
     pkBrowse.type = "button";
     pkBrowse.addEventListener("click", () => setTab("browse"));
@@ -1473,6 +2129,9 @@ def render_tournament_html(
           : ("Rate failed: " + (res.data.error || "error"));
         if (res.ok && res.data.historyEntry && PAYLOAD.historyEntries) {{
           PAYLOAD.historyEntries.unshift(res.data.historyEntry);
+        }}
+        if (res.ok && res.data.taste_profile) {{
+          PAYLOAD.tasteProfile = res.data.taste_profile;
         }}
       }})
       .catch(() => {{ browseStatusEl.textContent = "Connection error while saving rating."; }});
@@ -1566,6 +2225,84 @@ def render_tournament_html(
       }}
       head.appendChild(mBar);
       browseRoot.appendChild(head);
+      if (PAYLOAD.canGenerate && !PAYLOAD.staticMode) {{
+        const bgCard = el("div", "paste-card");
+        bgCard.id = "batch-gen-card";
+        bgCard.style.margin = "14px 0 18px";
+        bgCard.appendChild(el("h3", "history-h3", "Batch Studio Generator"));
+        bgCard.appendChild(el("p", "meta", "Choose artifact type, category, style direction(s), and count. Each image saves with a .json recipe sidecar so it can be recreated. Budget: " + state.genRemaining + " / " + PAYLOAD.maxGenerated + " left."));
+        const bgModRow = el("div", "paste-row");
+        bgModRow.appendChild(el("span", "meta", "Type:"));
+        for (const m of [{{ id: "all", label: "All Types" }}, ...PAYLOAD.modalities]) {{
+          const b = el("button", "chip" + (state.batchMod === m.id ? " active" : ""), m.label);
+          b.type = "button";
+          b.addEventListener("click", () => {{ state.batchMod = m.id; state.batchCat = "all"; renderBrowse(); }});
+          bgModRow.appendChild(b);
+        }}
+        bgCard.appendChild(bgModRow);
+        const bgCatRow = el("div", "paste-row");
+        bgCatRow.appendChild(el("span", "meta", "Category:"));
+        const bgCats = PAYLOAD.categories.filter(c => state.batchMod === "all" || c.modality === state.batchMod);
+        for (const c of [{{ id: "all", label: "Auto Mix" }}, ...bgCats]) {{
+          const b = el("button", "chip" + (state.batchCat === c.id ? " active" : ""), c.label);
+          b.type = "button";
+          b.addEventListener("click", () => {{ state.batchCat = c.id; renderBrowse(); }});
+          bgCatRow.appendChild(b);
+        }}
+        bgCard.appendChild(bgCatRow);
+        const bgStyleRow = el("div", "paste-row");
+        bgStyleRow.appendChild(el("span", "meta", "Styles (empty = Auto Mix):"));
+        for (const st of (PAYLOAD.styles || [])) {{
+          const b = el("button", "chip" + (state.batchStyles.has(st.id) ? " active" : ""), st.title);
+          b.type = "button";
+          b.addEventListener("click", () => {{
+            if (state.batchStyles.has(st.id)) state.batchStyles.delete(st.id);
+            else state.batchStyles.add(st.id);
+            renderBrowse();
+          }});
+          bgStyleRow.appendChild(b);
+        }}
+        bgCard.appendChild(bgStyleRow);
+        const bgCntRow = el("div", "paste-row");
+        bgCntRow.appendChild(el("span", "meta", "Count:"));
+        for (const n of [2, 4, 6, 8]) {{
+          const b = el("button", "chip" + (state.batchCount === n ? " active" : ""), String(n));
+          b.type = "button";
+          b.disabled = n > state.genRemaining;
+          b.addEventListener("click", () => {{ state.batchCount = n; renderBrowse(); }});
+          bgCntRow.appendChild(b);
+        }}
+        const bgRun = el("button", "act primary", "Generate Batch");
+        bgRun.type = "button";
+        bgRun.disabled = state.generating || state.sessionEnded || state.genRemaining < 1;
+        bgRun.addEventListener("click", () => {{
+          const cnt = Math.min(state.batchCount, state.genRemaining);
+          if (cnt < 1 || state.generating || state.sessionEnded) return;
+          state.generating = true;
+          bgRun.disabled = true;
+          browseStatusEl.textContent = "Generating " + cnt + " batch sample(s)...";
+          fetch("/generate-batch", {{
+            method: "POST",
+            headers: {{ "Content-Type": "application/json", "X-VC-Token": PAYLOAD.token }},
+            body: JSON.stringify({{ modality: state.batchMod, category: state.batchCat, styles: Array.from(state.batchStyles), count: cnt }})
+          }}).then(r => r.json().then(j => ({{ ok: r.ok, data: j }})))
+            .then(res => {{
+              if (typeof res.data.remaining === "number") state.genRemaining = res.data.remaining;
+              if (!res.ok || !Array.isArray(res.data.cards)) {{
+                browseStatusEl.textContent = "Batch failed: " + (res.data.error || "error");
+                return;
+              }}
+              for (const c of res.data.cards) PAYLOAD.browseCards.push(c);
+              const partialNote = res.data.failed ? (" (" + res.data.failed + " failed" + (res.data.warning ? ": " + res.data.warning : "") + ")") : "";
+              browseStatusEl.textContent = "Generated " + res.data.generated + " new sample(s) with recipe JSON sidecars" + partialNote + ".";
+            }})
+            .catch(() => {{ browseStatusEl.textContent = "Connection error during batch generation."; }})
+            .finally(() => {{ state.generating = false; if (state.tab === "browse") renderBrowse(); }});
+        }});
+        bgCntRow.appendChild(bgRun);
+        bgCard.appendChild(bgCntRow);
+        browseRoot.appendChild(bgCard);
+      }}
       const grid = el("div", "folder-grid");
       const visibleCats = PAYLOAD.categories.filter(c => state.browseModality === "all" || c.modality === state.browseModality);
       for (const c of visibleCats) {{
@@ -1648,6 +2385,7 @@ def render_tournament_html(
         for (const tg of card.style_tags.slice(0, 4)) {{
           tagWrap.appendChild(el("span", "pill", tg));
         }}
+        if (card.hasRecipe) tagWrap.appendChild(el("span", "badge badge-mixed", "recipe"));
         meta.appendChild(tagWrap);
       }}
       const acts = el("div", "paste-row");
@@ -1659,6 +2397,35 @@ def render_tournament_html(
       disB.addEventListener("click", () => rateBrowseCard(card.id, "dislike"));
       const moreB = el("button", "chip active", "More like this");
       moreB.type = "button";
+      if (PAYLOAD.canGenerate && card.hasRecipe && state.genRemaining >= 1 && !state.sessionEnded) {{
+        const recB = el("button", "chip", "Recreate");
+        recB.type = "button";
+        recB.disabled = state.generating;
+        recB.addEventListener("click", () => {{
+          if (state.generating || state.sessionEnded || state.genRemaining < 1) return;
+          state.generating = true;
+          recB.disabled = true;
+          browseStatusEl.textContent = "Recreating from recipe...";
+          fetch("/generate-batch", {{
+            method: "POST",
+            headers: {{ "Content-Type": "application/json", "X-VC-Token": PAYLOAD.token }},
+            body: JSON.stringify({{ recreate_card_id: card.id, count: Math.min(2, state.genRemaining) }})
+          }}).then(r => r.json().then(j => ({{ ok: r.ok, data: j }})))
+            .then(res => {{
+              if (typeof res.data.remaining === "number") state.genRemaining = res.data.remaining;
+              if (!res.ok || !Array.isArray(res.data.cards)) {{
+                browseStatusEl.textContent = "Recreate failed: " + (res.data.error || "error");
+                return;
+              }}
+              for (const nc of res.data.cards) PAYLOAD.browseCards.push(nc);
+              const partialNote = res.data.failed ? (" (" + res.data.failed + " failed" + (res.data.warning ? ": " + res.data.warning : "") + ")") : "";
+              browseStatusEl.textContent = "Recreated " + res.data.generated + " sample(s) from recipe" + partialNote + ".";
+            }})
+            .catch(() => {{ browseStatusEl.textContent = "Connection error recreating sample."; }})
+            .finally(() => {{ state.generating = false; if (state.tab === "browse") renderBrowse(); }});
+        }});
+        acts.appendChild(recB);
+      }}
       const remixRow = el("div", "controls hidden");
       const tweakIn = document.createElement("input");
       tweakIn.className = "note";
@@ -1760,6 +2527,9 @@ def render_tournament_html(
       return;
     }}
     const pair = list[state.idx];
+    if (pair.card_a && pair.card_b) {{
+      state.seenPairs.add([pair.card_a.id, pair.card_b.id].sort().join("|"));
+    }}
     const catText = pair.category ? (" · " + catLabel(pair.category)) : "";
     if (!state.sessionEnded) progressEl.textContent = "Round " + (state.idx + 1) + " of " + list.length + catText;
     renderPreview(document.getElementById("prev-a"), document.getElementById("meta-a"), pair.card_a);
@@ -1823,13 +2593,31 @@ def render_tournament_html(
     }}
     doneArea.appendChild(winWrap);
     if (PAYLOAD.stayOpen) {{
+      const genStatus = el("div", "meta", PAYLOAD.canGenerate
+        ? ("Fresh AI budget: " + state.genRemaining + " / " + PAYLOAD.maxGenerated + " images left this session.")
+        : "Offline mode: reusing unseen pairs from your saved library.");
+      genStatus.style.marginTop = "12px";
+      doneArea.appendChild(genStatus);
       const againRow = el("div", "controls");
-      againRow.style.marginTop = "14px";
+      againRow.style.marginTop = "10px";
       if (canRetry) {{
-        const againBtn = el("button", "act primary", "Run Another Quiz");
+        const useFreshGen = PAYLOAD.canGenerate && PAYLOAD.showPicker && state.genRemaining >= 2 && !state.sessionEnded;
+        const againBtn = el("button", "act primary", useFreshGen ? "Run Another Quiz (Generate Fresh)" : "Run Another Quiz");
         againBtn.type = "button";
-        againBtn.addEventListener("click", resetToQuizStart);
+        againBtn.addEventListener("click", () => {{
+          if (useFreshGen && state.genRemaining >= 2 && !state.sessionEnded) {{
+            generateAndStartQuiz(state.pickModality, state.pickCategory, state.pickRounds, genStatus, againBtn, resetToQuizStart);
+          }} else {{
+            resetToQuizStart();
+          }}
+        }});
         againRow.appendChild(againBtn);
+        if (PAYLOAD.showPicker) {{
+          const pickAgainBtn = el("button", "act", "Change Category");
+          pickAgainBtn.type = "button";
+          pickAgainBtn.addEventListener("click", resetToQuizStart);
+          againRow.appendChild(pickAgainBtn);
+        }}
       }}
       const doneBrowse = el("button", "act", "Browse Categories");
       doneBrowse.type = "button";
@@ -1891,6 +2679,10 @@ def render_tournament_html(
         }}
         if (Array.isArray(res.data.history_entries) && PAYLOAD.historyEntries) {{
           PAYLOAD.historyEntries.unshift(...res.data.history_entries);
+          if (state.tab === "history") renderHistory();
+        }}
+        if (res.data.taste_profile) {{
+          PAYLOAD.tasteProfile = res.data.taste_profile;
           if (state.tab === "history") renderHistory();
         }}
         showDone("Taste preferences saved", res.data, false, true);
@@ -3126,7 +3918,14 @@ def build_tournament_server(
     history_refs: Optional[List[Dict[str, Any]]] = None,
     history_entries: Optional[List[Dict[str, Any]]] = None,
     stay_open: bool = False,
+    can_generate: bool = False,
+    max_generated: int = MAX_GENERATED_IMAGES_PER_SESSION,
+    image_generator_fn: Optional[Any] = None,
+    image_provider: str = "none",
+    image_proxy_url: Optional[str] = None,
 ) -> Tuple[ThreadingHTTPServer, str, str, threading.Event, Dict[str, Any]]:
+    if (isinstance(max_generated, bool) or not isinstance(max_generated, int) or not (0 <= max_generated <= 24)):
+        raise ValueError("max_generated must be an integer between 0 and 24")
     session_token = secrets.token_urlsafe(32)
     script_nonce = secrets.token_urlsafe(16)
     target_refs_dir = refs_dir if refs_dir is not None else get_default_refs_dir()
@@ -3151,6 +3950,9 @@ def build_tournament_server(
         history_refs=history_refs,
         history_entries=history_entries,
         stay_open=stay_open,
+        can_generate=can_generate,
+        max_generated=max_generated,
+        taste_profile=build_taste_profile_summary(feedback_log, rejected_patterns),
     ).encode("utf-8")
     done_event = threading.Event()
     result_box: Dict[str, Any] = {}
@@ -3165,6 +3967,10 @@ def build_tournament_server(
     rate_count = {"n": 0}
     variant_lock = threading.Lock()
     variant_count = {"n": 0}
+    gen_lock = threading.Lock()
+    gen_count = {"n": 0}
+    gen_attempts = {"n": 0}
+    gen_inflight = {"on": False}
     csp_header = (
         f"default-src 'none'; img-src 'self' blob:; style-src 'unsafe-inline'; "
         f"script-src 'nonce-{script_nonce}'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -3290,7 +4096,7 @@ def build_tournament_server(
                 if len(fetch_sites) != 1 or fetch_sites[0].strip().lower() not in ("same-origin", "none"):
                     self._send_json(403, {"status": "FAIL", "error": "Cross-site request refused"})
                     return
-            if self.path not in ("/submit", "/upload-ref", "/rate-card", "/request-variants", "/close"):
+            if self.path not in ("/submit", "/upload-ref", "/rate-card", "/request-variants", "/generate-batch", "/close"):
                 self._send_json(404, {"status": "FAIL", "error": "Not found"})
                 return
             tokens = self.headers.get_all("X-VC-Token")
@@ -3300,6 +4106,153 @@ def build_tournament_server(
                 or not hmac.compare_digest(tokens[0].encode("utf-8"), session_token.encode("utf-8"))
             ):
                 self._send_json(403, {"status": "FAIL", "error": "Invalid session token"})
+                return
+
+            if self.path == "/generate-batch":
+                payload = self._read_json_body(MAX_GEN_REQUEST_BYTES)
+                if payload is None:
+                    return
+                if not isinstance(payload, dict):
+                    self._send_json(400, {"status": "FAIL", "error": "Payload must be a JSON object"})
+                    return
+                if not can_generate or max_generated <= 0:
+                    self._send_json(503, {"status": "FAIL", "error": "Live image generation is disabled (offline mode)"})
+                    return
+                req_mod = payload.get("modality", "all")
+                req_cat = payload.get("category", "all")
+                req_count = payload.get("count", GEN_BATCH_SIZE)
+                req_styles_raw = payload.get("styles")
+                recreate_id = payload.get("recreate_card_id")
+                req_styles: Optional[List[str]] = None
+                safe_recreate_id: Optional[str] = None
+                if recreate_id is not None:
+                    if not isinstance(recreate_id, str) or not _SAFE_CARD_ID_RE.match(recreate_id):
+                        self._send_json(400, {"status": "FAIL", "error": "Invalid recreate_card_id"})
+                        return
+                    with cards_lock:
+                        src_card = card_meta.get(recreate_id)
+                    if not isinstance(src_card, dict):
+                        self._send_json(400, {"status": "FAIL", "error": "Unknown recreate_card_id"})
+                        return
+                    safe_recreate_id = recreate_id
+                    req_mod = src_card.get("modality", "ui")
+                    req_cat = src_card.get("category", "website")
+                    src_style = src_card.get("style_id")
+                    if not src_card.get("has_recipe") or not isinstance(src_style, str) or src_style not in _STYLE_BY_ID:
+                        self._send_json(400, {"status": "FAIL", "error": "Selected card has no valid recipe to recreate"})
+                        return
+                    req_styles = [src_style]
+                    if "count" not in payload:
+                        req_count = 2
+                else:
+                    if not isinstance(req_mod, str) or req_mod not in MODALITY_CHOICES:
+                        self._send_json(400, {"status": "FAIL", "error": "Invalid modality"})
+                        return
+                    if not isinstance(req_cat, str) or req_cat not in CATEGORY_CHOICES:
+                        self._send_json(400, {"status": "FAIL", "error": "Invalid category"})
+                        return
+                    if req_mod != "all" and req_cat != "all" and req_cat not in MODALITY_CATEGORIES[req_mod]:
+                        self._send_json(400, {"status": "FAIL", "error": "Category does not match modality"})
+                        return
+                    if req_styles_raw is not None:
+                        if not isinstance(req_styles_raw, list) or len(req_styles_raw) > len(VALID_STYLE_IDS):
+                            self._send_json(400, {"status": "FAIL", "error": "styles must be a list of valid style IDs"})
+                            return
+                        if req_styles_raw:
+                            clean_s: List[str] = []
+                            for st in req_styles_raw:
+                                if not isinstance(st, str) or st not in _STYLE_BY_ID:
+                                    self._send_json(400, {"status": "FAIL", "error": f"Unknown style id: {sanitize_untrusted_text(str(st), max_len=40)}"})
+                                    return
+                                if st not in clean_s:
+                                    clean_s.append(st)
+                            req_styles = clean_s
+                if isinstance(req_count, bool) or not isinstance(req_count, int) or not (1 <= req_count <= MAX_GEN_BATCH_COUNT):
+                    self._send_json(400, {"status": "FAIL", "error": f"count must be an integer between 1 and {MAX_GEN_BATCH_COUNT}"})
+                    return
+                with gen_lock:
+                    if gen_inflight["on"]:
+                        self._send_json(429, {
+                            "status": "FAIL",
+                            "error": "Another generation batch is already running",
+                            "remaining": max(0, max_generated - gen_count["n"]),
+                        })
+                        return
+                    if gen_count["n"] + req_count > max_generated:
+                        self._send_json(429, {
+                            "status": "FAIL",
+                            "error": "Session generated-sample limit reached",
+                            "remaining": max(0, max_generated - gen_count["n"]),
+                        })
+                        return
+                    if gen_attempts["n"] + req_count > max_generated * 2:
+                        self._send_json(429, {
+                            "status": "FAIL",
+                            "error": "Session generation attempt limit reached",
+                            "remaining": max(0, max_generated - gen_count["n"]),
+                        })
+                        return
+                    gen_count["n"] += req_count
+                    gen_attempts["n"] += req_count
+                    gen_inflight["on"] = True
+                try:
+                    created_cards, failed_count, last_err = generate_fresh_sample_batch(
+                        target_refs_dir,
+                        req_mod,
+                        req_cat,
+                        req_count,
+                        styles=req_styles,
+                        recreated_from=safe_recreate_id,
+                        image_generator_fn=image_generator_fn,
+                        provider_name=image_provider,
+                        proxy_url=image_proxy_url,
+                    )
+                except Exception as exc:
+                    with gen_lock:
+                        gen_count["n"] = max(0, gen_count["n"] - req_count)
+                        gen_inflight["on"] = False
+                    self._send_json(502, {"status": "FAIL", "error": sanitize_untrusted_text(str(exc), max_len=240)})
+                    return
+                refund = req_count - len(created_cards)
+                with gen_lock:
+                    if refund > 0:
+                        gen_count["n"] = max(0, gen_count["n"] - refund)
+                    gen_inflight["on"] = False
+                pub_cards: List[Dict[str, Any]] = []
+                with cards_lock:
+                    for cobj in created_cards:
+                        cid = cobj["id"]
+                        while cid in card_meta or cid in card_images:
+                            cid = f"ugn-live-{secrets.token_hex(6)}"
+                        cobj["id"] = cid
+                        card_images[cid] = (Path(cobj["path"]), cobj["mime"])
+                        card_meta[cid] = cobj
+                        pub_cards.append({
+                            "id": cid,
+                            "modality": cobj["modality"],
+                            "category": cobj["category"],
+                            "style_id": cobj.get("style_id", ""),
+                            "title": cobj["title"],
+                            "axes": cobj["axes"],
+                            "style_tags": cobj["style_tags"],
+                            "imgSrc": f"/img/{cid}",
+                            "source": "generated",
+                            "hasRecipe": True,
+                            "imageSha256": cobj.get("image_sha256", ""),
+                        })
+                with gen_lock:
+                    remaining = max(0, max_generated - gen_count["n"])
+                resp_body: Dict[str, Any] = {
+                    "status": "PASS",
+                    "cards": pub_cards,
+                    "generated": len(pub_cards),
+                    "failed": failed_count,
+                    "remaining": remaining,
+                    "max_generated": max_generated,
+                }
+                if last_err:
+                    resp_body["warning"] = last_err
+                self._send_json(200, resp_body)
                 return
 
             if self.path == "/rate-card":
@@ -3318,6 +4271,7 @@ def build_tournament_server(
                     except (ValueError, OSError) as exc:
                         self._send_json(400, {"status": "FAIL", "error": sanitize_untrusted_text(str(exc), max_len=240)})
                         return
+                    res["taste_profile"] = build_taste_profile_summary(feedback_log, rejected_patterns)
                     self._send_json(200, res)
                 return
 
@@ -3488,7 +4442,7 @@ def build_tournament_server(
                     else:
                         result_box.update(cli_summary)
                     try:
-                        self._send_json(200, summary)
+                        self._send_json(200, {**summary, "taste_profile": build_taste_profile_summary(feedback_log, rejected_patterns)})
                     except (BrokenPipeError, ConnectionResetError, OSError):
                         pass
                     finally:
@@ -3547,7 +4501,7 @@ def build_tournament_server(
                 else:
                     result_box.update(cli_summary)
                 try:
-                    self._send_json(200, summary)
+                    self._send_json(200, {**summary, "taste_profile": build_taste_profile_summary(feedback_log, rejected_patterns)})
                 except (BrokenPipeError, ConnectionResetError, OSError):
                     pass
                 finally:
@@ -3592,6 +4546,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--history-mode", action="store_true", help="Open directly on My History tab")
     parser.add_argument("--skip-picker", action="store_true", help="Skip upfront quiz category picker")
     parser.add_argument("--exit-on-submit", action="store_true", help="Shut down server immediately after one quiz submission")
+    parser.add_argument("--offline-only", action="store_true", help="Disable live AI sample generation (keep session strictly $0.00)")
+    parser.add_argument("--max-generated", type=int, default=MAX_GENERATED_IMAGES_PER_SESSION, help="Max fresh AI images generated per session (0..24)")
+    parser.add_argument("--generate-batch", type=int, default=None, help="Run headless batch generation (1..24) and exit")
+    parser.add_argument("--styles", default="", help="Comma-separated style IDs for --generate-batch")
+    parser.add_argument("--image-provider", default="auto", choices=["auto", "gemini", "http-proxy", "mock", "none"], help="Provider for fresh Taste Studio sample generation")
+    parser.add_argument("--image-proxy-url", default=os.environ.get("VISUAL_CRAFT_IMAGE_PROXY_URL", ""), help="Loopback http:// URL for http-proxy provider")
     parser.add_argument("--feedback-log", default=str(get_default_feedback_log()))
     parser.add_argument("--rejected-patterns", default=str(DEFAULT_REJECTED_PATTERNS))
     parser.add_argument("--static-html", default=None, help="Write standalone offline HTML quiz and exit")
@@ -3601,11 +4561,95 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_image_provider(provider_name: str, proxy_url: Optional[str]) -> str:
+    if provider_name == "auto":
+        if proxy_url:
+            return "http-proxy"
+        if os.environ.get("GEMINI_API_KEY", "").strip():
+            return "gemini"
+        return "none"
+    return provider_name
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if not (MIN_TIMEOUT <= args.timeout <= MAX_TIMEOUT):
         return _fail(f"timeout must be between {MIN_TIMEOUT} and {MAX_TIMEOUT}")
+    if not (0 <= args.max_generated <= 24):
+        return _fail("max-generated must be between 0 and 24")
+    if args.generate_batch is not None:
+        if args.offline_only:
+            return _fail("--generate-batch cannot run with --offline-only")
+        if not (1 <= args.generate_batch <= 24):
+            return _fail("--generate-batch must be between 1 and 24")
+        raw_styles = [s.strip() for s in (args.styles or "").split(",") if s.strip()]
+        for s in raw_styles:
+            if s not in _STYLE_BY_ID:
+                return _fail(f"Unknown style id: {s}")
+        cli_proxy = (args.image_proxy_url or "").strip() or None
+        cli_provider = _resolve_image_provider(args.image_provider, cli_proxy)
+        if cli_provider == "none":
+            return _fail("--generate-batch requires an image provider (GEMINI_API_KEY, --image-proxy-url, or --image-provider mock)")
+        all_created: List[Dict[str, Any]] = []
+        total_failed = 0
+        last_err = ""
+        try:
+            left = args.generate_batch
+            while left > 0:
+                chunk = min(MAX_GEN_BATCH_COUNT, left)
+                created, failed, err_msg = generate_fresh_sample_batch(
+                    Path(args.refs_dir), args.modality, args.category, chunk,
+                    styles=raw_styles or None, provider_name=cli_provider, proxy_url=cli_proxy,
+                )
+                all_created.extend(created)
+                total_failed += failed
+                if err_msg:
+                    last_err = err_msg
+                left -= chunk
+        except (ValueError, RuntimeError, OSError) as exc:
+            if not all_created:
+                return _fail(str(exc))
+            print(json.dumps({
+                "status": "FAIL",
+                "error": sanitize_untrusted_text(str(exc), max_len=240),
+                "generated": len(all_created),
+                "failed": total_failed,
+                "cards": [
+                    {
+                        "id": c["id"],
+                        "modality": c["modality"],
+                        "category": c["category"],
+                        "style_id": c.get("style_id", ""),
+                        "rel_path": c.get("rel_path", ""),
+                        "recipe_file": c.get("recipe_file", ""),
+                        "image_sha256": c.get("image_sha256", ""),
+                    }
+                    for c in all_created
+                ],
+            }, indent=2))
+            return 1
+        out_batch: Dict[str, Any] = {
+            "status": "PASS",
+            "generated": len(all_created),
+            "failed": total_failed,
+            "cards": [
+                {
+                    "id": c["id"],
+                    "modality": c["modality"],
+                    "category": c["category"],
+                    "style_id": c.get("style_id", ""),
+                    "rel_path": c.get("rel_path", ""),
+                    "recipe_file": c.get("recipe_file", ""),
+                    "image_sha256": c.get("image_sha256", ""),
+                }
+                for c in all_created
+            ],
+        }
+        if last_err:
+            out_batch["warning"] = last_err
+        print(json.dumps(out_batch, indent=2))
+        return 0
 
     resolved_seed = args.seed if args.seed is not None else secrets.randbits(32)
     all_browse_cards: List[Dict[str, Any]] = []
@@ -3623,8 +4667,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             all_browse_cards = load_image_deck(DEFAULT_IMAGE_DECK_DIR, modality="all", category="all")
             user_liked = load_user_liked_refs(Path(args.refs_dir))
             user_disliked = load_user_refs(Path(args.refs_dir), bucket="dislikes", id_prefix="udis")
+            user_generated = load_user_generated_cards(Path(args.refs_dir))
             if user_liked:
                 all_browse_cards.extend(user_liked)
+            if user_generated:
+                all_browse_cards.extend(user_generated)
             history_refs = [*user_liked, *user_disliked]
             pair_pool = [c for c in all_browse_cards if args.modality == "all" or c.get("modality") == args.modality]
             if len(pair_pool) >= 2:
@@ -3712,6 +4759,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     history_entries = load_past_feedback_history(feedback_log, history_refs)
+    resolved_proxy = (args.image_proxy_url or "").strip() or None
+    resolved_provider = _resolve_image_provider(args.image_provider, resolved_proxy)
+    can_generate = (not args.offline_only) and (args.max_generated > 0) and (resolved_provider != "none")
     try:
         server, _token, _nonce, done_event, result_box = build_tournament_server(
             pairs,
@@ -3727,6 +4777,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             history_refs=history_refs,
             history_entries=history_entries,
             stay_open=not args.exit_on_submit,
+            can_generate=can_generate,
+            max_generated=args.max_generated,
+            image_provider=resolved_provider,
+            image_proxy_url=resolved_proxy,
         )
     except (ValueError, OSError) as exc:
         return _fail(str(exc))

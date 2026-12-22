@@ -1456,11 +1456,14 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
         r_up.read()
         assert r_up.status == 200 and r_up.getheader("Content-Type") == "image/png"
         c_up.close()
-        assert _post_to(
+        rc_rate_pub, txt_rate_pub = _post_to(
             "/rate-card",
             json.dumps({"card_id": up_obj["card"]["id"], "rating": "like"}).encode("utf-8"),
             {"Content-Type": "application/json", "X-VC-Token": tok},
-        )[0] == 200
+        )
+        assert rc_rate_pub == 200
+        obj_rate_pub = json.loads(txt_rate_pub)
+        assert isinstance(obj_rate_pub.get("taste_profile"), dict) and len(obj_rate_pub["taste_profile"].get("profile_sha256", "")) == 64
         assert _post_to(
             "/request-variants",
             json.dumps({"card_id": up_obj["card"]["id"], "tweak": "warmer"}).encode("utf-8"),
@@ -1688,7 +1691,9 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
             assert rc_so_1 == 200 and not ev_so.is_set()
             so_obj_1 = json.loads(so_txt_1)
             assert isinstance(so_obj_1.get("history_entries"), list) and len(so_obj_1["history_entries"]) == 2
+            assert isinstance(so_obj_1.get("taste_profile"), dict) and len(so_obj_1["taste_profile"].get("profile_sha256", "")) == 64
             assert "history_entries" not in (box_so.get("last_summary") or {})
+            assert "taste_profile" not in (box_so.get("last_summary") or {})
             assert _post_so("/submit", dyn_valid)[0] == 409
             dyn_sem_replay = {"mode": "dynamic", "modality": None, "extra": "ignored", "choices": [{"card_a_id": dyn_valid["choices"][0]["card_a_id"], "card_b_id": dyn_valid["choices"][0]["card_b_id"], "winner": "a", "tags": ["crisp-hierarchy", "crisp-hierarchy", 123], "note": "  n0\u200b  "}]}
             assert _post_so("/submit", dyn_sem_replay)[0] == 409
@@ -1702,7 +1707,10 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
             assert _post_so("/submit", _dyn_payload(1))[0] == 200
             assert box_so.get("sessions_completed") == 2
             fix_so_body = {"modality": "all", "seed": 7, "rounds": len(img_pairs), "pairs_sha256": taste_tournament._pairs_digest(img_pairs), "choices": [{"round_index": 0, "winner": "a", "tags": ["airy-spacing"], "note": "fx"}]}
-            assert _post_so("/submit", fix_so_body)[0] == 200
+            rc_so_fix, so_fix_txt = _post_so("/submit", fix_so_body)
+            assert rc_so_fix == 200
+            so_fix_obj = json.loads(so_fix_txt)
+            assert isinstance(so_fix_obj.get("taste_profile"), dict) and len(so_fix_obj["taste_profile"].get("profile_sha256", "")) == 64
             assert _post_so("/submit", fix_so_body)[0] == 409
             assert all(_post_so("/submit", _dyn_payload(i))[0] == 200 for i in range(2, 19))
             assert _post_so("/submit", _dyn_payload(21))[0] == 429
@@ -1718,10 +1726,183 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
             assert taste_tournament._finalize_session_exit(False, timeout_box_saved, 600) == 0
             assert timeout_box_saved.get("timed_out") is True
             assert taste_tournament._finalize_session_exit(False, {}, 600) == 1
+            assert _post_so("/generate-batch", {"modality": "ui", "category": "dashboard", "count": 4})[0] == 503
         finally:
             srv_so.shutdown()
             srv_so.server_close()
             t_so.join(timeout=2.0)
+
+        # Option A + Batch Studio + Sidecar Recipe + Recreate + Taste Profile
+        parsed_gn = taste_tournament.build_parser().parse_args([
+            "--image-provider", "mock",
+            "--max-generated", "8",
+            "--generate-batch", "4",
+            "--styles", "warm-ivory-editorial,swiss-cobalt-grid",
+        ])
+        assert (
+            parsed_gn.image_provider == "mock"
+            and parsed_gn.max_generated == 8
+            and parsed_gn.generate_batch == 4
+            and parsed_gn.styles == "warm-ivory-editorial,swiss-cobalt-grid"
+        )
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "fake-not-used"}):
+            assert taste_tournament._resolve_image_provider("auto", "http://127.0.0.1:4191/v1/image") == "http-proxy"
+        tp_1 = taste_tournament.build_taste_profile_summary(live_fb, taste_feedback.DEFAULT_REJECTED_PATTERNS)
+        tp_2 = taste_tournament.build_taste_profile_summary(live_fb, taste_feedback.DEFAULT_REJECTED_PATTERNS)
+        bad_tp_log = tmp_path / "bad_tp.jsonl"
+        bad_tp_log.write_text("{not-json\n", encoding="utf-8")
+        tp_degraded = taste_tournament.build_taste_profile_summary(bad_tp_log, taste_feedback.DEFAULT_REJECTED_PATTERNS)
+        assert (
+            isinstance(tp_1.get("profile_sha256"), str)
+            and len(tp_1["profile_sha256"]) == 64
+            and tp_1["profile_sha256"] == tp_2["profile_sha256"]
+            and tp_1.get("degraded") is False
+            and tp_degraded.get("degraded") is True
+            and isinstance(tp_1.get("top_liked_tags"), list)
+            and isinstance(tp_1.get("top_disliked_tags"), list)
+            and isinstance(tp_1.get("active_hard_blocks"), list)
+            and isinstance(tp_1.get("promotion_candidates"), list)
+        )
+        with pytest.raises(ValueError):
+            taste_tournament.build_tournament_server(img_pairs, "all", tmp_path / "mg_fb.jsonl", max_generated=99)
+        gen_refs = tmp_path / "gen_refs"
+        stub_png_raw = _b64.b64decode(tiny_png)
+        fail_stub = {"on": False, "corrupt_first": False, "n": 0}
+
+        def _stub_gen(*, prompt: str, output_path: Path, aspect_ratio: str, allowed_roots: tuple[Path, ...]) -> dict:
+            fail_stub["n"] += 1
+            if fail_stub["on"]:
+                raise RuntimeError("stub upstream 503")
+            if fail_stub["corrupt_first"] and fail_stub["n"] == 1:
+                output_path.write_bytes(b"corrupt-not-png")
+                return {"status": "ok", "path": str(output_path)}
+            output_path.write_bytes(stub_png_raw)
+            return {"status": "ok", "path": str(output_path)}
+
+        srv_gn, tok_gn, _n_gn, _ev_gn, _box_gn = taste_tournament.build_tournament_server(
+            img_pairs, "all", tmp_path / "gn_fb.jsonl", seed=7, refs_dir=gen_refs,
+            browse_cards=all_deck_cards, show_picker=True, stay_open=True,
+            can_generate=True, max_generated=8, image_generator_fn=_stub_gen,
+        )
+        t_gn = threading.Thread(target=srv_gn.serve_forever, daemon=True)
+        t_gn.start()
+        try:
+            gn_port = srv_gn.server_address[1]
+            c_gn_get = http.client.HTTPConnection("127.0.0.1", gn_port, timeout=10)
+            c_gn_get.request("GET", "/")
+            gn_html = c_gn_get.getresponse().read().decode("utf-8", errors="replace")
+            c_gn_get.close()
+            gn_static = taste_tournament.render_tournament_html(img_pairs, "all", seed=7, session_token="x", script_nonce="n", static_mode=True, can_generate=True, max_generated=8)
+            assert (
+                '"canGenerate": true' in gn_html
+                and "seenPairs" in gn_html
+                and "/generate-batch" in gn_html
+                and '"styles":' in gn_html
+                and '"tasteProfile":' in gn_html
+                and "batch-gen-card" in gn_html
+                and "recreate_card_id" in gn_html
+                and "PAYLOAD.canGenerate && PAYLOAD.showPicker" in gn_html
+            )
+            assert '"canGenerate": false' in gn_static
+
+            def _post_gn(obj, with_tok: bool = True, extra_hdrs: dict | None = None) -> tuple[int, str]:
+                c = http.client.HTTPConnection("127.0.0.1", gn_port, timeout=10)
+                hdrs = {"Content-Type": "application/json"}
+                if with_tok:
+                    hdrs["X-VC-Token"] = tok_gn
+                if extra_hdrs:
+                    hdrs.update(extra_hdrs)
+                c.request("POST", "/generate-batch", body=json.dumps(obj).encode("utf-8"), headers=hdrs)
+                r = c.getresponse()
+                txt = r.read().decode("utf-8", errors="replace")
+                c.close()
+                return r.status, txt
+
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 4}, with_tok=False)[0] == 403
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 4}, extra_hdrs={"Origin": "http://evil.example"})[0] == 403
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 4}, extra_hdrs={"Sec-Fetch-Site": "cross-site"})[0] == 403
+            assert _post_gn([])[0] == 400
+            assert _post_gn({"pad": "x" * 1100})[0] == 413
+            assert _post_gn({"modality": "deck", "category": "mobile", "count": 4})[0] == 400
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 9})[0] == 400
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 2, "styles": ["bogus-style"]})[0] == 400
+            assert _post_gn({"recreate_card_id": "../bad", "count": 2})[0] == 400
+            assert _post_gn({"recreate_card_id": "ugn-missing-00", "count": 2})[0] == 400
+            assert _post_gn({"recreate_card_id": "card-01", "count": 2})[0] == 400
+            fail_stub["on"] = True
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 4})[0] == 502
+            fail_stub["on"] = False
+            part_refs = tmp_path / "part_refs"
+            fail_stub["corrupt_first"] = True
+            fail_stub["n"] = 0
+            part_created, part_failed, part_err = taste_tournament.generate_fresh_sample_batch(part_refs, "ui", "dashboard", 2, image_generator_fn=_stub_gen)
+            fail_stub["corrupt_first"] = False
+            part_pngs = list((part_refs / "generated" / "ui" / "dashboard").glob("*.png"))
+            assert len(part_created) == 1 and part_failed == 1 and part_err and len(part_pngs) == 1
+            rc_gn_ok, gn_txt = _post_gn({"modality": "ui", "category": "dashboard", "count": 4})
+            assert rc_gn_ok == 200
+            gn_obj = json.loads(gn_txt)
+            gn_cards = gn_obj["cards"]
+            assert len(gn_cards) == 4 and gn_obj["remaining"] == 4
+            cg = http.client.HTTPConnection("127.0.0.1", gn_port, timeout=10)
+            cg.request("GET", gn_cards[0]["imgSrc"])
+            rg = cg.getresponse()
+            rg.read()
+            cg.close()
+            assert rg.status == 200 and rg.getheader("Content-Type") == "image/png"
+            rc_gn_st_ok, gn_st_txt = _post_gn({"modality": "ui", "category": "dashboard", "count": 2, "styles": ["warm-ivory-editorial", "swiss-cobalt-grid"]})
+            assert rc_gn_st_ok == 200
+            gn_st_obj = json.loads(gn_st_txt)
+            gn_st_cards = gn_st_obj["cards"]
+            assert gn_st_obj["remaining"] == 2
+            assert [c["style_id"] for c in gn_st_cards] == ["warm-ivory-editorial", "swiss-cobalt-grid"]
+            assert all(c["hasRecipe"] is True for c in gn_st_cards)
+            src_rec_card = gn_st_cards[0]
+            rc_gn_rec_ok, gn_rec_txt = _post_gn({"recreate_card_id": src_rec_card["id"], "count": 2})
+            assert rc_gn_rec_ok == 200
+            gn_rec_obj = json.loads(gn_rec_txt)
+            gn_rec_cards = gn_rec_obj["cards"]
+            assert gn_rec_obj["remaining"] == 0 and len(gn_rec_cards) == 2
+            assert all(
+                c["modality"] == "ui"
+                and c["category"] == "dashboard"
+                and c["style_id"] == src_rec_card["style_id"]
+                and c["hasRecipe"] is True
+                for c in gn_rec_cards
+            )
+            assert _post_gn({"modality": "ui", "category": "dashboard", "count": 2})[0] == 429
+            dash_gen_dir = gen_refs / "generated" / "ui" / "dashboard"
+            saved_gen_files = sorted(dash_gen_dir.glob("*.png"))
+            saved_rcp_files = sorted(dash_gen_dir.glob("*.json"))
+            rcp_objs = [json.loads(p.read_text(encoding="utf-8")) for p in saved_rcp_files]
+            assert len(saved_gen_files) == 8 and all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in saved_gen_files)
+            assert len(saved_rcp_files) == 8 and all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in saved_rcp_files)
+            assert sum(1 for r in rcp_objs if r.get("recreated_from") == src_rec_card["id"]) == 2
+            assert all(r.get("image_sha256") and r.get("style_id") in taste_tournament.VALID_STYLE_IDS for r in rcp_objs)
+            (dash_gen_dir / "sym.png").symlink_to(saved_gen_files[0])
+            target_png_for_sym = saved_rcp_files[0].with_suffix(".png")
+            backup_rcp = saved_rcp_files[0].read_bytes()
+            saved_rcp_files[0].unlink()
+            target_png_for_sym.with_suffix(".json").symlink_to(tmp_path / "live_tt.jsonl")
+            loaded_gen_sym = taste_tournament.load_user_generated_cards(gen_refs)
+            target_png_for_sym.with_suffix(".json").unlink()
+            tampered = json.loads(backup_rcp.decode("utf-8"))
+            tampered["image_sha256"] = "0" * 64
+            tampered["title"] = "SPOOFED"
+            target_png_for_sym.with_suffix(".json").write_text(json.dumps(tampered), encoding="utf-8")
+            loaded_tampered = taste_tournament.load_user_generated_cards(gen_refs)
+            assert any(c["path"] == str(target_png_for_sym.resolve()) and c.get("has_recipe") is False and c.get("title") != "SPOOFED" for c in loaded_tampered)
+            target_png_for_sym.with_suffix(".json").write_bytes(backup_rcp)
+            assert any(c["path"] == str(target_png_for_sym.resolve()) and c.get("has_recipe") is False for c in loaded_gen_sym)
+            loaded_gen = taste_tournament.load_user_generated_cards(gen_refs)
+            assert len(loaded_gen) == 8 and all(
+                c["modality"] == "ui" and c["category"] == "dashboard" and c.get("has_recipe") is True and c.get("style_id") in taste_tournament.VALID_STYLE_IDS
+                for c in loaded_gen
+            )
+        finally:
+            srv_gn.shutdown()
+            srv_gn.server_close()
+            t_gn.join(timeout=2.0)
         card_meta_map = taste_tournament._collect_card_meta_map(img_pairs, all_deck_cards)
         with pytest.raises(ValueError):
             taste_tournament.record_dynamic_tournament_results(

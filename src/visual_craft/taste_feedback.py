@@ -25,7 +25,7 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 DEFAULT_REJECTED_PATTERNS = DATA_DIR / "rejected-patterns.yaml"
 VALID_VERDICTS = ("like", "dislike", "mixed")
 VALID_MODALITIES = ("ui", "deck", "html_viz", "collateral", "image", "gif", "video")
-PREVIEW_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+PREVIEW_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 MAX_FEEDBACK_FILE_BYTES = 20 * 1024 * 1024
 MAX_FEEDBACK_ENTRIES = 10_000
 _TAG_SLUG_RE = re.compile(r"[^a-z0-9-]+")
@@ -253,11 +253,14 @@ def load_banned_pattern_ids(
 ) -> Set[str]:
     if rejected_patterns_path is None:
         return set()
+    roots = allowed_roots
+    if roots is None and os.path.abspath(str(rejected_patterns_path)) == os.path.abspath(str(DEFAULT_REJECTED_PATTERNS)):
+        roots = (DATA_DIR,)
     resolved = validate_no_symlink_path(
         rejected_patterns_path,
         must_exist=False,
         allowed_suffixes=(".yaml", ".yml"),
-        allowed_roots=allowed_roots,
+        allowed_roots=roots,
     )
     if not resolved.exists():
         return set()

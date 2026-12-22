@@ -1,11 +1,33 @@
 {
-  "version": "1.0.0",
-  "modality": "ui",
+  "version": "2.0.0",
+  "modalities": [
+    "ui",
+    "deck",
+    "image",
+    "gif",
+    "video"
+  ],
   "categories": [
     "website",
     "dashboard",
     "mobile",
-    "desktop"
+    "desktop",
+    "executive-brief",
+    "swiss-grid",
+    "data-story",
+    "keynote-statement",
+    "editorial-photo",
+    "architectural-3d",
+    "product-studio",
+    "illustration",
+    "micro-interaction",
+    "cli-demo",
+    "kinetic-diagram",
+    "card-transition",
+    "product-launch",
+    "data-story-motion",
+    "system-zoom",
+    "editorial-reel"
   ],
   "cards": [
     {
@@ -310,6 +332,298 @@
         "minimal-inspector",
         "spatial-editor",
         "ochre-stone"
+      ]
+    },
+    {
+      "id": "deck-01",
+      "file": "deck-01.jpg",
+      "modality": "deck",
+      "category": "executive-brief",
+      "title": "Warm Editorial Executive Brief Slide",
+      "axes": {
+        "layout_archetype": "executive-brief-split",
+        "polarity": "warm-paper-light",
+        "typography_pairing": "source-serif-4-dm-sans-mono",
+        "chromatic_temperature": "warm-ochre-charcoal-oklch",
+        "visual_density": "executive-balanced"
+      },
+      "style_tags": [
+        "executive-brief",
+        "warm-paper",
+        "board-slide"
+      ]
+    },
+    {
+      "id": "deck-02",
+      "file": "deck-02.jpg",
+      "modality": "deck",
+      "category": "swiss-grid",
+      "title": "Swiss Grid Modular Strategy Slide",
+      "axes": {
+        "layout_archetype": "swiss-modular-grid",
+        "polarity": "crisp-gallery-white",
+        "typography_pairing": "space-grotesk-ibm-plex-sans-mono",
+        "chromatic_temperature": "cobalt-paper-terracotta-oklch",
+        "visual_density": "narrative-editorial"
+      },
+      "style_tags": [
+        "swiss-grid",
+        "modular-columns",
+        "crisp-white"
+      ]
+    },
+    {
+      "id": "deck-03",
+      "file": "deck-03.jpg",
+      "modality": "deck",
+      "category": "data-story",
+      "title": "Dark Navy & Brass Data Story Slide",
+      "axes": {
+        "layout_archetype": "data-callout-plus-chart",
+        "polarity": "high-contrast-ink-dark",
+        "typography_pairing": "instrument-serif-work-sans-fira-code",
+        "chromatic_temperature": "navy-brass-ivory-oklch",
+        "visual_density": "board-analytical"
+      },
+      "style_tags": [
+        "data-story",
+        "dark-navy",
+        "brass-chart"
+      ]
+    },
+    {
+      "id": "deck-04",
+      "file": "deck-04.jpg",
+      "modality": "deck",
+      "category": "keynote-statement",
+      "title": "Keynote Bold Statement Slide",
+      "axes": {
+        "layout_archetype": "single-hero-statement",
+        "polarity": "obsidian-high-contrast-dark",
+        "typography_pairing": "space-grotesk-ibm-plex-sans-mono",
+        "chromatic_temperature": "ink-terracotta-paper-oklch",
+        "visual_density": "keynote-sparse"
+      },
+      "style_tags": [
+        "keynote-sparse",
+        "hero-type",
+        "dramatic-contrast"
+      ]
+    },
+    {
+      "id": "img-01",
+      "file": "img-01.jpg",
+      "modality": "image",
+      "category": "editorial-photo",
+      "title": "Sunlit Editorial Architecture Photo",
+      "axes": {
+        "lighting_style": "natural-chiaroscuro",
+        "polarity": "warm-paper-light",
+        "chromatic_temperature": "warm-ochre-charcoal-oklch",
+        "composition": "rule-of-thirds"
+      },
+      "style_tags": [
+        "editorial-photo",
+        "natural-light",
+        "architectural"
+      ]
+    },
+    {
+      "id": "img-02",
+      "file": "img-02.jpg",
+      "modality": "image",
+      "category": "architectural-3d",
+      "title": "Minimalist Glass & Stone 3D Render",
+      "axes": {
+        "lighting_style": "soft-global-illumination",
+        "polarity": "deep-forest-dark",
+        "chromatic_temperature": "deep-teal-stone-oklch",
+        "composition": "isometric-perspective"
+      },
+      "style_tags": [
+        "architectural-3d",
+        "minimal-render",
+        "teal-stone"
+      ]
+    },
+    {
+      "id": "img-03",
+      "file": "img-03.jpg",
+      "modality": "image",
+      "category": "product-studio",
+      "title": "Studio Hardware Product Still Life",
+      "axes": {
+        "lighting_style": "rim-lit-studio",
+        "polarity": "slate-stone-light",
+        "chromatic_temperature": "graphite-cobalt-chalk-oklch",
+        "composition": "centered-hero"
+      },
+      "style_tags": [
+        "product-studio",
+        "soft-shadow",
+        "hardware-hero"
+      ]
+    },
+    {
+      "id": "img-04",
+      "file": "img-04.jpg",
+      "modality": "image",
+      "category": "illustration",
+      "title": "Risograph Geometric Arch Illustration",
+      "axes": {
+        "lighting_style": "flat-print-ink",
+        "polarity": "warm-paper-light",
+        "chromatic_temperature": "cobalt-paper-terracotta-oklch",
+        "composition": "balanced-geometric"
+      },
+      "style_tags": [
+        "risograph",
+        "editorial-illustration",
+        "cobalt-vermilion"
+      ]
+    },
+    {
+      "id": "gif-01",
+      "file": "gif-01.jpg",
+      "modality": "gif",
+      "category": "micro-interaction",
+      "title": "Dark Frosted Card Micro-Interaction",
+      "axes": {
+        "motion_curve": "spring-physics",
+        "polarity": "obsidian-high-contrast-dark",
+        "chromatic_temperature": "graphite-cobalt-chalk-oklch",
+        "pacing": "snappy-loop"
+      },
+      "style_tags": [
+        "micro-interaction",
+        "spring-toggle",
+        "dark-glass"
+      ]
+    },
+    {
+      "id": "gif-02",
+      "file": "gif-02.jpg",
+      "modality": "gif",
+      "category": "cli-demo",
+      "title": "Floating Obsidian CLI Walkthrough GIF",
+      "axes": {
+        "motion_curve": "stepped-terminal",
+        "polarity": "high-contrast-ink-dark",
+        "chromatic_temperature": "warm-ochre-charcoal-oklch",
+        "pacing": "measured-demo"
+      },
+      "style_tags": [
+        "cli-demo",
+        "terminal-motion",
+        "obsidian-terracotta"
+      ]
+    },
+    {
+      "id": "gif-03",
+      "file": "gif-03.jpg",
+      "modality": "gif",
+      "category": "kinetic-diagram",
+      "title": "Swiss Kinetic Architecture Diagram",
+      "axes": {
+        "motion_curve": "signal-pulse",
+        "polarity": "warm-paper-light",
+        "chromatic_temperature": "cobalt-paper-terracotta-oklch",
+        "pacing": "continuous-flow"
+      },
+      "style_tags": [
+        "kinetic-diagram",
+        "swiss-grid",
+        "signal-pulses"
+      ]
+    },
+    {
+      "id": "gif-04",
+      "file": "gif-04.jpg",
+      "modality": "gif",
+      "category": "card-transition",
+      "title": "Shared-Element Card Morph Transition",
+      "axes": {
+        "motion_curve": "cubic-bezier-ease",
+        "polarity": "tinted-stone-light",
+        "chromatic_temperature": "forest-sage-cream-oklch",
+        "pacing": "fluid-morph"
+      },
+      "style_tags": [
+        "card-transition",
+        "shared-element",
+        "bezier-motion"
+      ]
+    },
+    {
+      "id": "vid-01",
+      "file": "vid-01.jpg",
+      "modality": "video",
+      "category": "product-launch",
+      "title": "Obsidian Rim-Lit Product Launch Teaser",
+      "axes": {
+        "camera_motion": "slow-dolly-in",
+        "polarity": "obsidian-high-contrast-dark",
+        "chromatic_temperature": "obsidian-amber-chalk-oklch",
+        "pacing": "cinematic-teaser"
+      },
+      "style_tags": [
+        "product-launch",
+        "rim-light",
+        "frosted-glass"
+      ]
+    },
+    {
+      "id": "vid-02",
+      "file": "vid-02.jpg",
+      "modality": "video",
+      "category": "data-story-motion",
+      "title": "Editorial Bar-to-Line Chart Explainer",
+      "axes": {
+        "camera_motion": "steady-frame-morph",
+        "polarity": "warm-paper-light",
+        "chromatic_temperature": "navy-brass-ivory-oklch",
+        "pacing": "editorial-explainer"
+      },
+      "style_tags": [
+        "data-story-motion",
+        "chart-morph",
+        "cream-editorial"
+      ]
+    },
+    {
+      "id": "vid-03",
+      "file": "vid-03.jpg",
+      "modality": "video",
+      "category": "system-zoom",
+      "title": "Isometric Multi-Layer System Zoom",
+      "axes": {
+        "camera_motion": "radial-zoom-flythrough",
+        "polarity": "deep-forest-dark",
+        "chromatic_temperature": "deep-teal-stone-oklch",
+        "pacing": "technical-explainer"
+      },
+      "style_tags": [
+        "system-zoom",
+        "isometric-stack",
+        "cyan-amber"
+      ]
+    },
+    {
+      "id": "vid-04",
+      "file": "vid-04.jpg",
+      "modality": "video",
+      "category": "editorial-reel",
+      "title": "Split-Frame Editorial Showreel",
+      "axes": {
+        "camera_motion": "split-cut-reel",
+        "polarity": "tinted-stone-light",
+        "chromatic_temperature": "warm-ochre-charcoal-oklch",
+        "pacing": "kinetic-reel"
+      },
+      "style_tags": [
+        "editorial-reel",
+        "split-frame",
+        "serif-numeral"
       ]
     }
   ]

@@ -1240,3 +1240,165 @@ def test_monthly_check_run_tests_outside_repo_root(tmp_path: Path, monkeypatch: 
     assert "SECRET_SHOULD_NOT_LEAK" not in captured["kwargs"]["env"]
 
 
+def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
+    import http.client
+    import socket
+    from visual_craft import taste_tournament
+
+    tt_static = tmp_path / "taste_quiz.html"
+    tt_fb = tmp_path / "tt_feedback.jsonl"
+    rc_st, st_obj = _run_cli(
+        ["taste-quiz", "--modality", "ui", "--rounds", "4", "--static-html", str(tt_static)]
+    )
+    assert rc_st == 0
+    tt_seed = st_obj["seed"]
+    tt_digest = st_obj["pairs_sha256"]
+    tt_html = tt_static.read_text(encoding="utf-8")
+    assert 'http-equiv="Content-Security-Policy"' in tt_html
+    assert "script-src &#x27;sha256-" in tt_html
+    assert "visual-craft taste quiz (ui)" in tt_html
+    assert "https://" not in tt_html
+    assert "innerHTML" not in tt_html
+
+    sym_html = tmp_path / "sym_quiz.html"
+    sym_html.symlink_to(tt_static)
+    rc_sym_html, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "2", "--static-html", str(sym_html)])
+    assert rc_sym_html == 1
+
+    rc_bad_html, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "2", "--static-html", str(tmp_path / "q.txt")])
+    assert rc_bad_html == 1
+
+    imp_json = tmp_path / "tt_results.json"
+    imp_json.write_text(
+        json.dumps({
+            "modality": "ui",
+            "seed": tt_seed,
+            "rounds": 4,
+            "pairs_sha256": tt_digest,
+            "choices": [
+                {"round_index": 0, "winner": "a", "tags": ["crisp-hierarchy", "low-contrast"], "note": "Clear!![x] contrast \uff5c \uff01\uff3by\uff3d"},
+                {"round_index": 1, "winner": "b", "tags": ["crisp-hierarchy"], "note": "Still crisp"},
+                {"round_index": 2, "winner": "neither", "tags": ["too-busy"], "note": "Both noisy"},
+                {"round_index": 3, "winner": "skip", "tags": [], "note": ""},
+            ],
+        }),
+        encoding="utf-8",
+    )
+    rc_imp, imp_obj = _run_cli(
+        ["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(imp_json)]
+    )
+    assert rc_imp == 0
+    assert stat.S_IMODE(tt_fb.stat().st_mode) == 0o600
+    assert imp_obj["rounds_completed"] == 3
+    assert imp_obj["entries_recorded"] == 6
+    assert imp_obj["winning_axes"]
+    fb_rows = [json.loads(line) for line in tt_fb.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert all("crisp-hierarchy" not in (r.get("tags") or []) for r in fb_rows if r.get("verdict") == "dislike")
+    assert all("low-contrast" not in (r.get("tags") or []) for r in fb_rows if r.get("verdict") == "like")
+    assert sum(1 for r in fb_rows if "too-busy" in (r.get("tags") or [])) == 1
+    assert all("![" not in (r.get("note") or "") and "|" not in (r.get("note") or "") for r in fb_rows)
+
+    missing_bind = tmp_path / "missing_bind.json"
+    missing_bind.write_text(json.dumps({"modality": "ui", "choices": [{"round_index": 0, "winner": "a"}]}), encoding="utf-8")
+    rc_mb, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(missing_bind)])
+    assert rc_mb == 1
+    non_ascii_dig = tmp_path / "non_ascii_dig.json"
+    non_ascii_dig.write_text(json.dumps({"modality": "ui", "rounds": 4, "seed": tt_seed, "pairs_sha256": "\u00e9" * 64, "choices": [{"round_index": 0, "winner": "a"}]}), encoding="utf-8")
+    rc_nad, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(non_ascii_dig)])
+    assert rc_nad == 1
+
+    rc_mod_mis, _ = _run_cli(["taste-quiz", "--modality", "deck", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(imp_json)])
+    assert rc_mod_mis == 1
+    rc_seed_mis, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed + 1), "--feedback-log", str(tt_fb), "--import-results", str(imp_json)])
+    assert rc_seed_mis == 1
+
+    bad_chip_imp = tmp_path / "bad_chip.json"
+    bad_chip_imp.write_text(json.dumps({"modality": "ui", "choices": [{"round_index": 0, "winner": "a", "tags": ["unlisted"]}]}), encoding="utf-8")
+    rc_bad_chip, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(bad_chip_imp)])
+    assert rc_bad_chip == 1
+
+    nan_imp = tmp_path / "nan_imp.json"
+    nan_imp.write_text('{"modality":"ui","choices":[{"round_index":NaN,"winner":"a"}]}', encoding="utf-8")
+    rc_nan, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(nan_imp)])
+    assert rc_nan == 1
+
+    sym_imp = tmp_path / "sym_imp.json"
+    sym_imp.symlink_to(imp_json)
+    rc_sym_imp, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(sym_imp)])
+    assert rc_sym_imp == 1
+
+    cat = taste_tournament.load_style_catalog(taste_tournament.DEFAULT_CATALOG)
+    pairs = taste_tournament.generate_pairs(cat, modality="deck", rounds=3, seed=7)
+    live_fb = tmp_path / "live_tt.jsonl"
+    srv, tok, _nonce, done_ev, _box = taste_tournament.build_tournament_server(pairs, "deck", live_fb, seed=7)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/", headers={"Host": "evil.example"})
+        assert conn.getresponse().status == 403
+        conn.close()
+
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/")
+        resp_get = conn.getresponse()
+        get_body = resp_get.read().decode("utf-8")
+        assert resp_get.status == 200
+        assert "visual-craft taste quiz (deck)" in get_body
+        assert "default-src 'none'" in (resp_get.getheader("Content-Security-Policy") or "")
+        assert resp_get.getheader("X-Content-Type-Options") == "nosniff"
+        conn.close()
+
+        def _post(body: bytes, headers: dict) -> int:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            c.request("POST", "/submit", body=body, headers=headers)
+            r = c.getresponse()
+            r.read()
+            c.close()
+            return r.status
+
+        def _raw_post(raw_req: bytes) -> int:
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+                s.sendall(raw_req)
+                data = s.recv(512).decode("latin-1", errors="replace")
+            return int(data.split()[1])
+
+        valid = json.dumps({
+            "modality": "deck",
+            "seed": 7,
+            "rounds": 3,
+            "pairs_sha256": taste_tournament._pairs_digest(pairs),
+            "choices": [{"round_index": 0, "winner": "a", "tags": ["airy-spacing"], "note": "nice"}],
+        }).encode("utf-8")
+        assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok, "Origin": "http://evil.example"}) == 403
+        assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok, "Sec-Fetch-Site": "cross-site"}) == 403
+        assert _post(valid, {"Content-Type": "application/json"}) == 403
+        assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": "wrong"}) == 403
+        assert _raw_post(
+            f"POST /submit HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n".encode("ascii")
+            + b"X-VC-Token: \xe9\xe9\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
+        ) == 403
+        assert _post(valid, {"Content-Type": "text/plain", "X-VC-Token": tok}) == 415
+        assert _post(b"x" * 70000, {"Content-Type": "application/json", "X-VC-Token": tok}) == 413
+        assert _raw_post(
+            f"POST /submit HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-VC-Token: {tok}\r\n"
+            "Content-Type: application/json\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\n{}".encode("ascii")
+        ) == 400
+        assert _raw_post(
+            f"POST /submit HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-VC-Token: {tok}\r\n"
+            "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n".encode("ascii")
+        ) == 400
+        assert _post(b'{"modality":"deck","choices":[]}', {"Content-Type": "application/json", "X-VC-Token": tok}) == 400
+        assert _post(b'{"choices":[{"round_index":NaN,"winner":"a"}]}', {"Content-Type": "application/json", "X-VC-Token": tok}) == 400
+        assert _post(b"[" * 2000 + b"1" + b"]" * 2000, {"Content-Type": "application/json", "X-VC-Token": tok}) == 400
+        assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok, "Origin": f"http://127.0.0.1:{port}"}) == 200
+        assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok}) == 409
+        assert done_ev.is_set()
+        assert live_fb.is_file() and stat.S_IMODE(live_fb.stat().st_mode) == 0o600
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(timeout=2.0)
+
+

@@ -179,6 +179,73 @@ def append_feedback(
     return resolved
 
 
+def append_feedback_batch(
+    log_path: Path,
+    entries: List[Dict[str, Any]],
+    *,
+    allowed_roots: Optional[Tuple[Path, ...]] = None,
+) -> Tuple[Path, List[Dict[str, Any]]]:
+    """Atomically validate and append a batch of feedback entries under one LOCK_EX."""
+    if not entries:
+        existing = load_feedback(log_path, allowed_roots=allowed_roots)
+        return validate_no_symlink_path(
+            log_path, must_exist=False, allowed_suffixes=(".jsonl",), allowed_roots=allowed_roots
+        ), existing
+    resolved = validate_no_symlink_path(
+        log_path, must_exist=False, allowed_suffixes=(".jsonl",), allowed_roots=allowed_roots
+    )
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    encoded_rows = [
+        (json.dumps(e, sort_keys=True, ensure_ascii=True, allow_nan=False) + "\n").encode("utf-8")
+        for e in entries
+    ]
+    batch_bytes = sum(len(r) for r in encoded_rows)
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(str(resolved), flags, 0o600)
+    existing_entries: List[Dict[str, Any]] = []
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Non-regular feedback log refused: {resolved.name}")
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        with os.fdopen(fd, "a+b") as fh:
+            fd = -1
+            cur_size = os.fstat(fh.fileno()).st_size
+            if cur_size + batch_bytes + 1 > MAX_FEEDBACK_FILE_BYTES:
+                raise ValueError(f"Feedback log would exceed {MAX_FEEDBACK_FILE_BYTES}-byte limit")
+            fh.seek(0)
+            last_byte = b""
+            for lineno, raw_bytes in enumerate(fh, start=1):
+                if not raw_bytes:
+                    continue
+                last_byte = raw_bytes[-1:]
+                try:
+                    line = raw_bytes.decode("utf-8").strip()
+                except UnicodeDecodeError as exc:
+                    raise ValueError(f"Corrupt feedback JSONL UTF-8 at line {lineno}: {exc}") from exc
+                if not line:
+                    continue
+                try:
+                    obj = _strict_json_loads(line)
+                except (json.JSONDecodeError, ValueError) as exc:
+                    raise ValueError(f"Corrupt feedback JSONL at line {lineno}: {exc}") from exc
+                if not isinstance(obj, dict):
+                    raise ValueError(f"Corrupt feedback entry at line {lineno}: expected JSON object")
+                existing_entries.append(obj)
+            if len(existing_entries) + len(entries) > MAX_FEEDBACK_ENTRIES:
+                raise ValueError(f"Feedback log would exceed {MAX_FEEDBACK_ENTRIES}-entry limit")
+            os.fchmod(fh.fileno(), 0o600)
+            prefix = b"\n" if (existing_entries and last_byte not in (b"\n", b"")) else b""
+            fh.seek(0, os.SEEK_END)
+            fh.write(prefix + b"".join(encoded_rows))
+            fh.flush()
+            os.fsync(fh.fileno())
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    return resolved, [*existing_entries, *entries]
+
+
 def load_banned_pattern_ids(
     rejected_patterns_path: Optional[Path],
     *,

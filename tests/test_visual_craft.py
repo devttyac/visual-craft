@@ -988,3 +988,417 @@ def test_examples_smoke(tmp_path: Path) -> None:
     ):
         assert marker in res_hnd.stdout
 
+
+def test_deep_mode_weakest_dimension_and_rollback() -> None:
+    s_deep_ui = vc_common.advance_canvas_state({"modality": "ui", "renders_used": 0}, v1_status="PASS", mode="deep")
+    s_deep_upgrade = vc_common.advance_canvas_state({"modality": "ui", "mode": "one-shot", "max_renders": 5, "renders_used": 0}, v1_status="PASS", mode="deep")
+    s_tampered_cap = vc_common.advance_canvas_state({"modality": "ui", "max_renders": 999, "renders_used": 0}, v1_status="PASS")
+    s_deep_img = vc_common.advance_canvas_state({"modality": "image", "renders_used": 0}, v1_status="PASS", mode="deep")
+    assert s_deep_ui["max_renders"] == 10
+    assert s_deep_upgrade["max_renders"] == 10
+    assert s_tampered_cap["max_renders"] == 5
+    assert s_deep_img["max_renders"] == 6
+
+    r1 = vc_common.advance_canvas_state(
+        {"modality": "ui", "mode": "deep", "renders_used": 0, "status": "awaiting_v2"},
+        v1_status="PASS",
+        v2_verdict="PUSHBACK",
+        originality_score=4,
+        crea_scores={"originality": 4, "expressiveness": 3, "technical_execution": 2, "aesthetic_appeal": 4},
+        crea_ci=22,
+    )
+    assert r1["weakest_dimension"] == "technical_execution"
+    assert r1["best_crea_ci"] == 22
+    assert r1["rollback_recommended"] is False
+
+    r2 = vc_common.advance_canvas_state(
+        {**r1, "status": "awaiting_v2"},
+        v1_status="PASS",
+        v2_verdict="PUSHBACK",
+        originality_score=4,
+        crea_scores={"originality": 4, "expressiveness": 2, "technical_execution": 3, "aesthetic_appeal": 3},
+        crea_ci=19,
+    )
+    assert r2["action"] == "v2_regression_rollback"
+    assert r2["rollback_recommended"] is True
+    assert r2["regression_delta"] == -3
+    assert r2["last_crea_ci"] == 22
+    assert r2["best_crea_ci"] == 22
+    assert r2["weakest_dimension"] == "expressiveness"
+
+    r3 = vc_common.advance_canvas_state(
+        {**r2, "status": "awaiting_v2"},
+        v1_status="PASS",
+        v2_verdict="PUSHBACK",
+        originality_score=4,
+        crea_ci=20,
+    )
+    assert r3["action"] == "v2_regression_rollback"
+    assert r3["regression_delta"] == -2
+
+    approved = vc_common.advance_canvas_state(
+        {**r3, "status": "awaiting_v2"},
+        v1_status="PASS",
+        v2_verdict="APPROVE",
+        crea_ci=25,
+    )
+    assert "regression_delta" not in approved
+    assert approved["rollback_recommended"] is False
+
+    o1 = vc_common.advance_canvas_state(
+        {"modality": "ui", "renders_used": 0, "status": "awaiting_v2"},
+        v1_status="PASS",
+        v2_verdict="PUSHBACK",
+        crea_scores={"originality": 2, "expressiveness": 3},
+        crea_ci=18,
+    )
+    o_reset = vc_common.advance_canvas_state(
+        {**o1, "status": "awaiting_v2"},
+        v1_status="PASS",
+        v2_verdict="PUSHBACK",
+        crea_scores={"originality": 2, "expressiveness": 3},
+        crea_ci=17,
+    )
+    assert o_reset["action"] == "architectural_reset"
+    assert "last_crea_ci" not in o_reset
+    assert "best_crea_ci" not in o_reset
+    assert "weakest_dimension" not in o_reset
+
+    capped = vc_common.advance_canvas_state(
+        {**r2, "renders_used": 10, "status": "awaiting_v2"},
+        v1_status="PASS",
+        v2_verdict="PUSHBACK",
+        originality_score=3,
+        crea_ci=18,
+    )
+    assert capped["status"] == "halted_unresolved"
+
+
+def test_render_capture_reference_stitch_and_blocks(tmp_path: Path) -> None:
+    from PIL import Image
+
+    ref_img = tmp_path / "ref.png"
+    cand_img = tmp_path / "cand.png"
+    Image.new("RGB", (320, 200), (20, 40, 80)).save(ref_img, format="PNG")
+    Image.new("RGB", (400, 200), (220, 180, 120)).save(cand_img, format="PNG")
+    out_dir = tmp_path / "comp_out"
+
+    rc, out = _run_cli(
+        ["render", "--target", str(cand_img), "--out-dir", str(out_dir), "--reference", str(ref_img), "--json"]
+    )
+    assert rc == 0, out
+    comp_path = Path(out["comparison_png"])
+    assert comp_path.is_file()
+    assert out["pngs"][0] == str(comp_path)
+    with Image.open(comp_path) as im:
+        assert im.width == 320 + 16 + 400
+        assert im.height == 36 + 200
+
+    wide_ref = tmp_path / "wide_ref.png"
+    Image.new("RGB", (5000, 10), (10, 20, 30)).save(wide_ref, format="PNG")
+    rc_wide, out_wide = _run_cli(
+        ["render", "--target", str(cand_img), "--out-dir", str(tmp_path / "wide_out"), "--reference", str(wide_ref), "--json"]
+    )
+    assert rc_wide == 0, out_wide
+    with Image.open(out_wide["comparison_png"]) as wim:
+        assert wim.width <= 3840
+
+    self_dir = tmp_path / "self_out"
+    self_dir.mkdir()
+    self_cand = self_dir / "comparison.png"
+    Image.new("RGB", (100, 100), (50, 50, 50)).save(self_cand, format="PNG")
+    rc_self, _ = _run_cli(
+        ["render", "--target", str(self_cand), "--out-dir", str(self_dir), "--reference", str(ref_img), "--json"]
+    )
+    assert rc_self == 1
+
+    sym_ref = tmp_path / "sym_ref.png"
+    sym_ref.symlink_to(ref_img)
+    rc_sym, _ = _run_cli(
+        ["render", "--target", str(cand_img), "--out-dir", str(out_dir), "--reference", str(sym_ref), "--json"]
+    )
+    assert rc_sym == 1
+
+    bad_ext = tmp_path / "ref.txt"
+    bad_ext.write_text("not an image", encoding="utf-8")
+    rc_ext, _ = _run_cli(
+        ["render", "--target", str(cand_img), "--out-dir", str(out_dir), "--reference", str(bad_ext), "--json"]
+    )
+    assert rc_ext == 1
+
+    rc_trav, _ = _run_cli(
+        ["render", "--target", str(cand_img), "--out-dir", str(out_dir), "--reference", "/etc/hosts", "--json"]
+    )
+    assert rc_trav == 1
+
+
+def test_feedback_loop_and_monthly_check(tmp_path: Path) -> None:
+    fb_log = tmp_path / "taste_feedback.jsonl"
+    for args in (
+        ["feedback", "record", "--slug", "demo-1", "--modality", "ui", "--verdict", "dislike", "--human-score", "14", "--judge-crea-ci", "24", "--tags", "low-contrast,Tiny Headers", "--note", "<script>alert(1)</script> Headers unreadable", "--feedback-log", str(fb_log)],
+        ["feedback", "record", "--slug", "demo-2", "--modality", "ui", "--verdict", "mixed", "--human-score", "18", "--judge-crea-ci", "23", "--tags", "low-contrast,crowded-table", "--note", "Still weak contrast on muted labels", "--feedback-log", str(fb_log)],
+        ["feedback", "record", "--slug", "demo-3", "--modality", "ui", "--verdict", "like", "--human-score", "26", "--judge-crea-ci", "25", "--tags", "crisp-hierarchy", "--note", "Strong spacing and clarity", "--feedback-log", str(fb_log)],
+    ):
+        rc, _ = _run_cli(args)
+        assert rc == 0
+    assert stat.S_IMODE(fb_log.stat().st_mode) == 0o600
+
+    rc_sum, summary = _run_cli(["feedback", "summary", "--feedback-log", str(fb_log)])
+    assert rc_sum == 0
+    assert summary["total_ratings"] == 3
+    assert summary["rated_with_scores"] == 3
+    assert summary["avg_judge_minus_human_gap"] == 4.67
+    assert len(summary["positive_anchors"]) == 1
+    assert len(summary["negative_anchors"]) == 2
+    assert "<script>" not in json.dumps(summary)
+
+    rc_prom, prom = _run_cli(["feedback", "promote-candidates", "--feedback-log", str(fb_log), "--min-count", "2"])
+    assert rc_prom == 0
+    prom_ids = [c["id"] for c in prom["candidates"]]
+    assert "low-contrast" in prom_ids
+    assert "tiny-headers" not in prom_ids
+
+    no_nl_log = tmp_path / "no_nl.jsonl"
+    no_nl_log.write_text('{"slug":"a","modality":"ui","verdict":"like","tags":"not-a-list"}', encoding="utf-8")
+    rc_nl, _ = _run_cli(["feedback", "record", "--slug", "b", "--modality", "ui", "--verdict", "like", "--feedback-log", str(no_nl_log)])
+    assert rc_nl == 0
+    rc_nls, nls = _run_cli(["feedback", "summary", "--feedback-log", str(no_nl_log)])
+    assert rc_nls == 0 and nls["total_ratings"] == 2
+
+    nan_log = tmp_path / "nan.jsonl"
+    nan_log.write_text('{"slug":"x","modality":"ui","verdict":"like","human_score":NaN}\n', encoding="utf-8")
+    rc_nan, _ = _run_cli(["feedback", "summary", "--feedback-log", str(nan_log)])
+    assert rc_nan == 1
+
+    rc_bad_ci, _ = _run_cli(["feedback", "record", "--slug", "x", "--modality", "ui", "--verdict", "like", "--judge-crea-ci", "3", "--feedback-log", str(fb_log)])
+    assert rc_bad_ci == 1
+
+    rc_bad_suf, _ = _run_cli(["feedback", "record", "--slug", "x", "--modality", "ui", "--verdict", "like", "--feedback-log", str(tmp_path / "bad.txt")])
+    assert rc_bad_suf == 1
+
+    sym_fb = tmp_path / "sym_fb.jsonl"
+    sym_fb.symlink_to(fb_log)
+    rc_sym, _ = _run_cli(["feedback", "summary", "--feedback-log", str(sym_fb)])
+    assert rc_sym == 1
+
+    rc_sb, sb = _run_cli(["monthly-check", "--feedback-log", str(fb_log), "--min-ratings", "10", "--skip-canaries"])
+    assert rc_sb == 0
+    assert sb["mode"] == "standby"
+    assert sb["status"] == "STANDBY_OK"
+    assert sb["judge_drift_check"] == "skipped_standby_zero_tokens"
+    assert sb["ratings_progress"] == "3/10"
+
+    rc_act, act = _run_cli(["monthly-check", "--feedback-log", str(fb_log), "--min-ratings", "3", "--skip-canaries"])
+    assert rc_act == 2
+    assert act["mode"] == "active"
+    assert act["status"] == "ACTIVE_DRIFT_WARN"
+    assert act["calibration_drift_alert"] is True
+    assert len(act["high_score_dislikes"]) == 1
+
+    rc_force, force = _run_cli(["monthly-check", "--feedback-log", str(fb_log), "--min-ratings", "10", "--activate", "--skip-canaries"])
+    assert rc_force == 2
+    assert force["mode"] == "active"
+
+    ok_log = tmp_path / "aligned.jsonl"
+    rc_ok_rec, _ = _run_cli(["feedback", "record", "--slug", "a1", "--modality", "ui", "--verdict", "like", "--human-score", "24", "--judge-crea-ci", "25", "--feedback-log", str(ok_log)])
+    assert rc_ok_rec == 0
+    rc_ok, ok_rep = _run_cli(["monthly-check", "--feedback-log", str(ok_log), "--min-ratings", "1", "--skip-canaries"])
+    assert rc_ok == 0 and ok_rep["status"] == "ACTIVE_OK"
+
+    rc_corrupt, _ = _run_cli(["monthly-check", "--feedback-log", str(nan_log), "--min-ratings", "1", "--skip-canaries"])
+    assert rc_corrupt == 1
+
+    rc_sym_mc, _ = _run_cli(["monthly-check", "--feedback-log", str(sym_fb), "--min-ratings", "1", "--skip-canaries"])
+    assert rc_sym_mc == 1
+
+
+def test_monthly_check_run_tests_outside_repo_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from visual_craft import visual_craft_monthly_check
+
+    captured = {}
+
+    class _FakeProc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def _fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        captured["kwargs"] = kwargs
+        return _FakeProc()
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VISUAL_CRAFT_ALLOWED_ROOTS", raising=False)
+    monkeypatch.setattr(visual_craft_monthly_check.subprocess, "run", _fake_run)
+
+    res = visual_craft_monthly_check._run_tests()
+    assert res["ok"] is True, res
+    assert captured["cmd"][:4] == [sys.executable, "-m", "pytest", "-q"]
+    assert Path(captured["cmd"][4]).name == "tests"
+    assert Path(captured["kwargs"]["cwd"]).resolve() == REPO_ROOT.resolve()
+    assert captured["kwargs"]["stdin"] == subprocess.DEVNULL
+    assert "SECRET_SHOULD_NOT_LEAK" not in captured["kwargs"]["env"]
+
+
+def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
+    import http.client
+    import socket
+    from visual_craft import taste_tournament
+
+    tt_static = tmp_path / "taste_quiz.html"
+    tt_fb = tmp_path / "tt_feedback.jsonl"
+    rc_st, st_obj = _run_cli(
+        ["taste-quiz", "--modality", "ui", "--rounds", "4", "--static-html", str(tt_static)]
+    )
+    assert rc_st == 0
+    tt_seed = st_obj["seed"]
+    tt_digest = st_obj["pairs_sha256"]
+    tt_html = tt_static.read_text(encoding="utf-8")
+    assert 'http-equiv="Content-Security-Policy"' in tt_html
+    assert "script-src &#x27;sha256-" in tt_html
+    assert "visual-craft taste quiz (ui)" in tt_html
+    assert "https://" not in tt_html
+    assert "innerHTML" not in tt_html
+
+    sym_html = tmp_path / "sym_quiz.html"
+    sym_html.symlink_to(tt_static)
+    rc_sym_html, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "2", "--static-html", str(sym_html)])
+    assert rc_sym_html == 1
+
+    rc_bad_html, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "2", "--static-html", str(tmp_path / "q.txt")])
+    assert rc_bad_html == 1
+
+    imp_json = tmp_path / "tt_results.json"
+    imp_json.write_text(
+        json.dumps({
+            "modality": "ui",
+            "seed": tt_seed,
+            "rounds": 4,
+            "pairs_sha256": tt_digest,
+            "choices": [
+                {"round_index": 0, "winner": "a", "tags": ["crisp-hierarchy", "low-contrast"], "note": "Clear!![x] contrast \uff5c \uff01\uff3by\uff3d"},
+                {"round_index": 1, "winner": "b", "tags": ["crisp-hierarchy"], "note": "Still crisp"},
+                {"round_index": 2, "winner": "neither", "tags": ["too-busy"], "note": "Both noisy"},
+                {"round_index": 3, "winner": "skip", "tags": [], "note": ""},
+            ],
+        }),
+        encoding="utf-8",
+    )
+    rc_imp, imp_obj = _run_cli(
+        ["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(imp_json)]
+    )
+    assert rc_imp == 0
+    assert stat.S_IMODE(tt_fb.stat().st_mode) == 0o600
+    assert imp_obj["rounds_completed"] == 3
+    assert imp_obj["entries_recorded"] == 6
+    assert imp_obj["winning_axes"]
+    fb_rows = [json.loads(line) for line in tt_fb.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert all("crisp-hierarchy" not in (r.get("tags") or []) for r in fb_rows if r.get("verdict") == "dislike")
+    assert all("low-contrast" not in (r.get("tags") or []) for r in fb_rows if r.get("verdict") == "like")
+    assert sum(1 for r in fb_rows if "too-busy" in (r.get("tags") or [])) == 1
+    assert all("![" not in (r.get("note") or "") and "|" not in (r.get("note") or "") for r in fb_rows)
+
+    missing_bind = tmp_path / "missing_bind.json"
+    missing_bind.write_text(json.dumps({"modality": "ui", "choices": [{"round_index": 0, "winner": "a"}]}), encoding="utf-8")
+    rc_mb, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(missing_bind)])
+    assert rc_mb == 1
+    non_ascii_dig = tmp_path / "non_ascii_dig.json"
+    non_ascii_dig.write_text(json.dumps({"modality": "ui", "rounds": 4, "seed": tt_seed, "pairs_sha256": "\u00e9" * 64, "choices": [{"round_index": 0, "winner": "a"}]}), encoding="utf-8")
+    rc_nad, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(non_ascii_dig)])
+    assert rc_nad == 1
+
+    rc_mod_mis, _ = _run_cli(["taste-quiz", "--modality", "deck", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(imp_json)])
+    assert rc_mod_mis == 1
+    rc_seed_mis, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed + 1), "--feedback-log", str(tt_fb), "--import-results", str(imp_json)])
+    assert rc_seed_mis == 1
+
+    bad_chip_imp = tmp_path / "bad_chip.json"
+    bad_chip_imp.write_text(json.dumps({"modality": "ui", "choices": [{"round_index": 0, "winner": "a", "tags": ["unlisted"]}]}), encoding="utf-8")
+    rc_bad_chip, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(bad_chip_imp)])
+    assert rc_bad_chip == 1
+
+    nan_imp = tmp_path / "nan_imp.json"
+    nan_imp.write_text('{"modality":"ui","choices":[{"round_index":NaN,"winner":"a"}]}', encoding="utf-8")
+    rc_nan, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(nan_imp)])
+    assert rc_nan == 1
+
+    sym_imp = tmp_path / "sym_imp.json"
+    sym_imp.symlink_to(imp_json)
+    rc_sym_imp, _ = _run_cli(["taste-quiz", "--modality", "ui", "--rounds", "4", "--seed", str(tt_seed), "--feedback-log", str(tt_fb), "--import-results", str(sym_imp)])
+    assert rc_sym_imp == 1
+
+    cat = taste_tournament.load_style_catalog(taste_tournament.DEFAULT_CATALOG)
+    pairs = taste_tournament.generate_pairs(cat, modality="deck", rounds=3, seed=7)
+    live_fb = tmp_path / "live_tt.jsonl"
+    srv, tok, _nonce, done_ev, _box = taste_tournament.build_tournament_server(pairs, "deck", live_fb, seed=7)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/", headers={"Host": "evil.example"})
+        assert conn.getresponse().status == 403
+        conn.close()
+
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/")
+        resp_get = conn.getresponse()
+        get_body = resp_get.read().decode("utf-8")
+        assert resp_get.status == 200
+        assert "visual-craft taste quiz (deck)" in get_body
+        assert "default-src 'none'" in (resp_get.getheader("Content-Security-Policy") or "")
+        assert resp_get.getheader("X-Content-Type-Options") == "nosniff"
+        conn.close()
+
+        def _post(body: bytes, headers: dict) -> int:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            c.request("POST", "/submit", body=body, headers=headers)
+            r = c.getresponse()
+            r.read()
+            c.close()
+            return r.status
+
+        def _raw_post(raw_req: bytes) -> int:
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+                s.sendall(raw_req)
+                data = s.recv(512).decode("latin-1", errors="replace")
+            return int(data.split()[1])
+
+        valid = json.dumps({
+            "modality": "deck",
+            "seed": 7,
+            "rounds": 3,
+            "pairs_sha256": taste_tournament._pairs_digest(pairs),
+            "choices": [{"round_index": 0, "winner": "a", "tags": ["airy-spacing"], "note": "nice"}],
+        }).encode("utf-8")
+        assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok, "Origin": "http://evil.example"}) == 403
+        assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok, "Sec-Fetch-Site": "cross-site"}) == 403
+        assert _post(valid, {"Content-Type": "application/json"}) == 403
+        assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": "wrong"}) == 403
+        assert _raw_post(
+            f"POST /submit HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n".encode("ascii")
+            + b"X-VC-Token: \xe9\xe9\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
+        ) == 403
+        assert _post(valid, {"Content-Type": "text/plain", "X-VC-Token": tok}) == 415
+        assert _post(b"x" * 70000, {"Content-Type": "application/json", "X-VC-Token": tok}) == 413
+        assert _raw_post(
+            f"POST /submit HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-VC-Token: {tok}\r\n"
+            "Content-Type: application/json\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\n{}".encode("ascii")
+        ) == 400
+        assert _raw_post(
+            f"POST /submit HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-VC-Token: {tok}\r\n"
+            "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n".encode("ascii")
+        ) == 400
+        assert _post(b'{"modality":"deck","choices":[]}', {"Content-Type": "application/json", "X-VC-Token": tok}) == 400
+        assert _post(b'{"choices":[{"round_index":NaN,"winner":"a"}]}', {"Content-Type": "application/json", "X-VC-Token": tok}) == 400
+        assert _post(b"[" * 2000 + b"1" + b"]" * 2000, {"Content-Type": "application/json", "X-VC-Token": tok}) == 400
+        assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok, "Origin": f"http://127.0.0.1:{port}"}) == 200
+        assert _post(valid, {"Content-Type": "application/json", "X-VC-Token": tok}) == 409
+        assert done_ev.is_set()
+        assert live_fb.is_file() and stat.S_IMODE(live_fb.stat().st_mode) == 0o600
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(timeout=2.0)
+
+

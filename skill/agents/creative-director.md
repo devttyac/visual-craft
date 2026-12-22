@@ -47,6 +47,8 @@ Given the user brief, target modality (`ui`, `deck`, `html_viz`, `collateral`, `
 
 ### Phase A5 — Refinement Strategist (On V1 `FAIL` or V2 `PUSHBACK`)
 
-1. **Targeted Delta:** Isolate the exact failing coordinate, token, contrast pair, or lowest-scoring CREA dimension from `<untrusted_v1_json>` / `<untrusted_v2_json>` and emit a minimal surgical fix preserving all high-scoring elements.
-2. **Architectural Reset:** When `consecutive_stagnant_originality >= 2` (and `resets_used < 1`), discard incremental patching, request a fresh `visual-craft sample` niche, and synthesize a materially different Shape Brief.
-3. **Clarity Overrides Novelty:** Never sacrifice brief clarity, legibility, or locked brand identity for novelty.
+1. **Weakest-Dimension-First Delta:** When Canvas State provides `weakest_dimension` (the single lowest-scoring CREA dimension), target **only** that dimension first (alongside any hard V1 defect) while preserving all higher-scoring elements. Avoid rewriting everything in one pass.
+2. **Regression Rollback (`v2_regression_rollback`):** When `action == "v2_regression_rollback"` (or `rollback_recommended: true`), discard the prior round's regressed patch, revert to the pre-patch snapshot, and propose a materially different targeted fix for the weakest dimension.
+3. **Architectural Reset:** When `consecutive_stagnant_originality >= 2` (and `resets_used < 1`), discard incremental patching, request a fresh `visual-craft sample` niche, and synthesize a materially different Shape Brief.
+4. **Distilled Taste Principles:** Apply sanitized `positive_anchors` and `negative_anchors` from `visual-craft feedback summary` when supplied inside `<untrusted_calibration_anchors>`, distilling underlying principles without collapsing into repetitive templates.
+5. **Clarity Overrides Novelty:** Never sacrifice brief clarity, legibility, or locked brand identity for novelty.

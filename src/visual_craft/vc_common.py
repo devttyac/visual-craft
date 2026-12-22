@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import json
+import math
 import os
 import posixpath
 import re
@@ -375,20 +376,48 @@ def advance_canvas_state(
     v2_verdict: Optional[str] = None,
     originality_score: Optional[int] = None,
     modality: Optional[str] = None,
+    mode: Optional[str] = None,
+    crea_scores: Optional[Dict[str, int]] = None,
+    crea_ci: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Advance Canvas State deterministically enforcing modality-aware max_renders and resets_used<1."""
+    """Advance Canvas State deterministically enforcing modality/mode max_renders, weakest_dimension, rollback, and resets_used<1."""
     if v1_status not in ("PASS", "WARN_ESCALATE_V2", "FAIL"):
         raise ValueError(f"Invalid v1_status: {v1_status!r}")
     if v2_verdict is not None and v2_verdict not in ("APPROVE", "PUSHBACK"):
         raise ValueError(f"Invalid v2_verdict: {v2_verdict!r}")
+    if mode is not None and mode not in ("one-shot", "deep"):
+        raise ValueError(f"Invalid mode: {mode!r}")
 
     nxt = dict(state)
-    effective_modality = modality or nxt.get("modality")
-    if modality is not None and "modality" not in nxt:
+    prior_modality = nxt.get("modality")
+    prior_mode = nxt.get("mode", "one-shot")
+    effective_modality = modality or prior_modality
+    if modality is not None:
         nxt["modality"] = modality
-    default_max = 3 if effective_modality in ("image", "gif", "video") else 5
-    max_renders = int(nxt.get("max_renders", default_max))
+    effective_mode = mode or prior_mode
+    if effective_mode not in ("one-shot", "deep"):
+        raise ValueError(f"Invalid state mode: {effective_mode!r}")
+    if mode is not None:
+        nxt["mode"] = mode
+
+    if effective_mode == "deep":
+        default_max = 6 if effective_modality in ("image", "gif", "video") else 10
+    else:
+        default_max = 3 if effective_modality in ("image", "gif", "video") else 5
+
+    mode_or_modality_changed = (
+        (mode is not None and mode != prior_mode)
+        or (modality is not None and prior_modality is not None and modality != prior_modality)
+    )
+    if mode_or_modality_changed or "max_renders" not in nxt or nxt.get("max_renders") is None:
+        max_renders = default_max
+    else:
+        raw_max = nxt.get("max_renders")
+        if isinstance(raw_max, bool) or not isinstance(raw_max, int) or raw_max <= 0:
+            raise ValueError(f"Invalid max_renders: {raw_max!r}")
+        max_renders = min(raw_max, default_max)
     nxt["max_renders"] = max_renders
+
     should_inc = not (nxt.get("status") == "awaiting_v2" and v2_verdict is not None)
     nxt["renders_used"] = int(nxt.get("renders_used", 0)) + (1 if should_inc else 0)
     nxt["resets_used"] = int(nxt.get("resets_used", 0))
@@ -397,11 +426,43 @@ def advance_canvas_state(
         nxt.get("consecutive_stagnant_originality", 0)
     )
 
+    numeric_scores: Dict[str, int] = {}
+    if crea_scores is not None:
+        if not isinstance(crea_scores, dict):
+            raise ValueError("crea_scores must be a dict")
+        for k, v in crea_scores.items():
+            if isinstance(v, bool) or not isinstance(v, int) or not (1 <= v <= 5):
+                raise ValueError(f"Invalid CREA dimension score for {k!r}: {v!r} (expected int 1..5)")
+            numeric_scores[sanitize_untrusted_text(str(k), max_len=64)] = v
+        if numeric_scores:
+            weakest_dim = min(numeric_scores.keys(), key=lambda k: (numeric_scores[k], k))
+            nxt["weakest_dimension"] = weakest_dim
+
+    def _finite_int_or_none(val: Any) -> Optional[int]:
+        if val is None or isinstance(val, bool):
+            return None
+        if isinstance(val, int):
+            return val
+        if isinstance(val, float) and math.isfinite(val) and val.is_integer():
+            return int(val)
+        return None
+
+    prev_ci = _finite_int_or_none(nxt.get("last_crea_ci"))
+    best_ci = _finite_int_or_none(nxt.get("best_crea_ci"))
+
+    effective_ci: Optional[int] = None
+    if crea_ci is not None:
+        if isinstance(crea_ci, bool) or not isinstance(crea_ci, int) or not (6 <= crea_ci <= 30):
+            raise ValueError(f"Invalid crea_ci: {crea_ci!r} (expected int 6..30)")
+        effective_ci = crea_ci
+
     can_dispatch_v2 = v1_status in ("PASS", "WARN_ESCALATE_V2")
     nxt["can_dispatch_v2"] = can_dispatch_v2
 
     if not can_dispatch_v2:
         nxt["patch_rounds_used"] += 1
+        nxt["rollback_recommended"] = False
+        nxt.pop("regression_delta", None)
         nxt["action"] = "v1_fail_loop_creative_director"
         nxt["status"] = (
             "halted_unresolved" if nxt["renders_used"] >= max_renders else "running"
@@ -409,30 +470,65 @@ def advance_canvas_state(
         return nxt
 
     if v2_verdict == "APPROVE":
+        if effective_ci is not None:
+            nxt["last_crea_ci"] = effective_ci
+            nxt["best_crea_ci"] = max(best_ci, effective_ci) if best_ci is not None else effective_ci
+        nxt["rollback_recommended"] = False
+        nxt.pop("regression_delta", None)
         nxt["status"] = "approved"
         nxt["action"] = "release_and_record_ledger"
         return nxt
 
     if v2_verdict == "PUSHBACK":
         nxt["patch_rounds_used"] += 1
-        if originality_score is not None and originality_score <= 2:
+        eff_orig = originality_score if originality_score is not None else numeric_scores.get("originality")
+        if eff_orig is not None and eff_orig <= 2:
             nxt["consecutive_stagnant_originality"] += 1
         else:
             nxt["consecutive_stagnant_originality"] = 0
 
+        regressed = prev_ci is not None and effective_ci is not None and effective_ci < prev_ci
+
         if nxt["renders_used"] >= max_renders:
+            if regressed:
+                nxt["rollback_recommended"] = True
+                nxt["regression_delta"] = effective_ci - prev_ci
+            else:
+                nxt["rollback_recommended"] = False
+                nxt.pop("regression_delta", None)
+            if effective_ci is not None:
+                nxt["last_crea_ci"] = prev_ci if regressed else effective_ci
+                nxt["best_crea_ci"] = max(best_ci, effective_ci) if best_ci is not None else effective_ci
             nxt["status"] = "halted_unresolved"
             nxt["action"] = "halt_budget_exhausted"
         elif nxt["consecutive_stagnant_originality"] >= 2 and nxt["resets_used"] < 1:
             nxt["resets_used"] += 1
             nxt["consecutive_stagnant_originality"] = 0
+            nxt["rollback_recommended"] = False
+            nxt.pop("regression_delta", None)
+            nxt.pop("last_crea_ci", None)
+            nxt.pop("best_crea_ci", None)
+            nxt.pop("weakest_dimension", None)
             nxt["status"] = "running"
             nxt["action"] = "architectural_reset"
+        elif regressed:
+            nxt["rollback_recommended"] = True
+            nxt["regression_delta"] = effective_ci - prev_ci
+            nxt["last_crea_ci"] = prev_ci
+            nxt["status"] = "running"
+            nxt["action"] = "v2_regression_rollback"
         else:
+            nxt["rollback_recommended"] = False
+            nxt.pop("regression_delta", None)
+            if effective_ci is not None:
+                nxt["last_crea_ci"] = effective_ci
+                nxt["best_crea_ci"] = max(best_ci, effective_ci) if best_ci is not None else effective_ci
             nxt["status"] = "running"
             nxt["action"] = "v2_pushback_delta"
         return nxt
 
+    nxt["rollback_recommended"] = False
+    nxt.pop("regression_delta", None)
     nxt["status"] = "awaiting_v2"
     nxt["action"] = "dispatch_visual_verifier"
     return nxt

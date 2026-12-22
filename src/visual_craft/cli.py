@@ -7,9 +7,12 @@ Subcommands:
   record        Append verified artifact entry to style ledger
   compliance    Run V1 design compliance gate (OKLCH/WCAG/rejected patterns)
   audit         Run V1 rendered perception & geometry audit
-  render        Render preview PNGs or 6-frame keyframe contact sheets
+  render        Render preview PNGs or 6-frame keyframe contact sheets (optional --reference)
   image         Generate a raster image via pluggable provider
   remotion      Install or render compositions in optional Remotion workspace
+  feedback      Record/summarize human taste feedback and promotion candidates
+  taste-quiz    Run zero-token 2-minute local A/B taste tournament
+  monthly-check Run standby monthly health & judge-calibration drift check
 """
 
 from __future__ import annotations
@@ -26,6 +29,9 @@ from visual_craft import (
     remotion_runner,
     render_capture,
     style_ledger,
+    taste_feedback,
+    taste_tournament,
+    visual_craft_monthly_check,
     visual_perception_audit,
 )
 
@@ -61,6 +67,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("render", add_help=False, help="Render preview PNGs or media keyframes")
     sub.add_parser("image", add_help=False, help="Generate raster image via pluggable provider")
     sub.add_parser("remotion", add_help=False, help="Manage optional Remotion workspace")
+    sub.add_parser("feedback", add_help=False, help="Record/summarize human taste feedback")
+    sub.add_parser("taste-quiz", add_help=False, help="Run zero-token local A/B taste tournament")
+    sub.add_parser("monthly-check", add_help=False, help="Run standby monthly health & drift check")
 
     raw_args = list(sys.argv[1:] if argv is None else argv)
     ns, rest = parser.parse_known_args(raw_args)
@@ -82,6 +91,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         return image_providers.main(rest)
     if cmd == "remotion":
         return _dispatch("visual-craft remotion", remotion_runner.main, rest)
+    if cmd == "feedback":
+        return _dispatch("visual-craft feedback", lambda: taste_feedback.main(rest), [])
+    if cmd == "taste-quiz":
+        return _dispatch("visual-craft taste-quiz", lambda: taste_tournament.main(rest), [])
+    if cmd == "monthly-check":
+        return _dispatch("visual-craft monthly-check", lambda: visual_craft_monthly_check.main(rest), [])
 
     parser.error(f"Unknown subcommand: {cmd}")
     return 1

@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from visual_craft.vc_common import (
     get_default_allowed_roots,
+    sanitize_json_tree,
     sanitize_untrusted_text,
     validate_no_symlink_path,
     validate_pptx_archive,
@@ -325,7 +327,7 @@ with sync_playwright() as p:
         }
 
     try:
-        dom_audit = json.loads(res.stdout.strip().splitlines()[-1])
+        dom_audit = sanitize_json_tree(json.loads(res.stdout.strip().splitlines()[-1]), max_len=120)
     except (IndexError, json.JSONDecodeError) as exc:
         return {
             "status": "FAIL",
@@ -582,18 +584,163 @@ def render_media_to_keyframes(
     }
 
 
+RASTER_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+ALLOWED_RASTER_FORMATS = ["PNG", "JPEG", "WEBP"]
+MAX_COMPARISON_HEIGHT = 1080
+MAX_COMPARISON_WIDTH = 3840
+MAX_REFERENCE_FILE_BYTES = 25 * 1024 * 1024
+MAX_RASTER_PIXELS = 40_000_000
+COMPARISON_HEADER_H = 36
+COMPARISON_DIVIDER_W = 16
+
+
+def _open_regular_image_fd(path: Path) -> int:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(str(path), flags)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Non-regular file refused: {path.name}")
+        if st.st_size > MAX_REFERENCE_FILE_BYTES:
+            raise ValueError(f"Image exceeds {MAX_REFERENCE_FILE_BYTES}-byte cap: {path.name}")
+    except Exception:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _to_rgb_composited(img: Any, bg_rgb: Tuple[int, int, int]) -> Any:
+    from PIL import Image
+
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        rgba = img.convert("RGBA")
+        bg = Image.new("RGBA", rgba.size, (*bg_rgb, 255))
+        return Image.alpha_composite(bg, rgba).convert("RGB")
+    return img.convert("RGB")
+
+
+def stitch_reference_comparison(reference_path: Path, candidate_path: Path, out_path: Path) -> Path:
+    """Validate reference/candidate images and atomically stitch side-by-side REFERENCE | CANDIDATE PNG."""
+    ref_resolved = validate_no_symlink_path(
+        reference_path, must_exist=True, allowed_suffixes=RASTER_SUFFIXES
+    )
+    cand_resolved = validate_no_symlink_path(
+        candidate_path, must_exist=True, allowed_suffixes=RASTER_SUFFIXES
+    )
+    out_resolved = validate_no_symlink_path(
+        out_path, must_exist=False, allowed_suffixes=(".png",)
+    )
+    if out_resolved == cand_resolved or out_resolved == ref_resolved:
+        raise ValueError("Comparison output path must differ from reference and candidate inputs")
+    out_resolved.parent.mkdir(parents=True, exist_ok=True)
+
+    from PIL import Image, ImageDraw, ImageOps
+
+    old_max_pixels = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = MAX_RASTER_PIXELS
+    ref_fd = -1
+    cand_fd = -1
+    tmp_path: Optional[Path] = None
+    try:
+        ref_fd = _open_regular_image_fd(ref_resolved)
+        cand_fd = _open_regular_image_fd(cand_resolved)
+        with os.fdopen(ref_fd, "rb") as ref_fh, os.fdopen(cand_fd, "rb") as cand_fh:
+            ref_fd = -1
+            cand_fd = -1
+            with Image.open(ref_fh, formats=ALLOWED_RASTER_FORMATS) as ref_raw, Image.open(
+                cand_fh, formats=ALLOWED_RASTER_FORMATS
+            ) as cand_raw:
+                if ref_raw.width * ref_raw.height > MAX_RASTER_PIXELS or cand_raw.width * cand_raw.height > MAX_RASTER_PIXELS:
+                    raise ValueError("Image pixel count exceeds safety limit")
+                ref_img = _to_rgb_composited(ImageOps.exif_transpose(ref_raw), (24, 24, 27))
+                cand_img = _to_rgb_composited(ImageOps.exif_transpose(cand_raw), (24, 24, 27))
+
+        aspect_sum = (ref_img.width / max(ref_img.height, 1)) + (cand_img.width / max(cand_img.height, 1))
+        if aspect_sum <= 0:
+            raise ValueError("Invalid image dimensions")
+        target_h = min(MAX_COMPARISON_HEIGHT, max(ref_img.height, cand_img.height, 1))
+        max_content_w = max(2, MAX_COMPARISON_WIDTH - COMPARISON_DIVIDER_W)
+        if target_h * aspect_sum > max_content_w:
+            target_h = max(1, int(max_content_w / aspect_sum))
+
+        ref_w = max(1, round(ref_img.width * (target_h / max(ref_img.height, 1))))
+        cand_w = max(1, round(cand_img.width * (target_h / max(cand_img.height, 1))))
+        if ref_w + COMPARISON_DIVIDER_W + cand_w > MAX_COMPARISON_WIDTH:
+            overflow = (ref_w + COMPARISON_DIVIDER_W + cand_w) - MAX_COMPARISON_WIDTH
+            if ref_w >= cand_w and ref_w > overflow:
+                ref_w -= overflow
+            elif cand_w > overflow:
+                cand_w -= overflow
+            else:
+                raise ValueError("Combined comparison dimensions exceed width limit")
+
+        ref_resized = ref_img.resize((ref_w, target_h), Image.Resampling.LANCZOS)
+        cand_resized = cand_img.resize((cand_w, target_h), Image.Resampling.LANCZOS)
+
+        canvas_w = ref_w + COMPARISON_DIVIDER_W + cand_w
+        canvas_h = COMPARISON_HEADER_H + target_h
+        canvas = Image.new("RGB", (canvas_w, canvas_h), (24, 24, 27))
+        draw = ImageDraw.Draw(canvas)
+
+        draw.rectangle([0, 0, ref_w - 1, COMPARISON_HEADER_H - 1], fill=(39, 39, 42))
+        draw.rectangle([ref_w + COMPARISON_DIVIDER_W, 0, canvas_w - 1, COMPARISON_HEADER_H - 1], fill=(39, 39, 42))
+        if ref_w >= 72:
+            draw.text((12, 12), "REFERENCE", fill=(250, 248, 245))
+        if cand_w >= 72:
+            draw.text((ref_w + COMPARISON_DIVIDER_W + 12, 12), "CANDIDATE", fill=(250, 248, 245))
+
+        canvas.paste(ref_resized, (0, COMPARISON_HEADER_H))
+        canvas.paste(cand_resized, (ref_w + COMPARISON_DIVIDER_W, COMPARISON_HEADER_H))
+
+        tmp_fd, tmp_name = tempfile.mkstemp(prefix=".vc_comp_", suffix=".png", dir=str(out_resolved.parent))
+        tmp_path = Path(tmp_name)
+        with os.fdopen(tmp_fd, "wb") as out_fh:
+            canvas.save(out_fh, format="PNG")
+            out_fh.flush()
+            os.fsync(out_fh.fileno())
+        os.chmod(tmp_path, 0o644)
+        validate_no_symlink_path(out_resolved, must_exist=False, allowed_suffixes=(".png",))
+        os.replace(tmp_path, out_resolved)
+        tmp_path = None
+    finally:
+        Image.MAX_IMAGE_PIXELS = old_max_pixels
+        if ref_fd >= 0:
+            os.close(ref_fd)
+        if cand_fd >= 0:
+            os.close(cand_fd)
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+    return out_resolved
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Visual Craft preview renderer")
     parser.add_argument("--target", required=True)
     parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--reference", help="Optional reference image path to stitch side-by-side")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    target = Path(args.target)
+    try:
+        target = validate_no_symlink_path(Path(args.target), must_exist=True)
+    except (ValueError, FileNotFoundError) as exc:
+        print(json.dumps({"status": "FAIL", "error": sanitize_untrusted_text(f"Invalid --target: {exc}", max_len=240), "pngs": []}))
+        return 1
+
     out_dir = Path(args.out_dir)
     if not target.is_file():
-        print(json.dumps({"status": "FAIL", "error": f"Target not found: {target}", "pngs": []}))
+        print(json.dumps({"status": "FAIL", "error": sanitize_untrusted_text(f"Target is not a regular file: {target}", max_len=240), "pngs": []}))
         return 1
+
+    ref_resolved: Optional[Path] = None
+    if args.reference:
+        try:
+            ref_resolved = validate_no_symlink_path(
+                Path(args.reference), must_exist=True, allowed_suffixes=RASTER_SUFFIXES
+            )
+        except (ValueError, FileNotFoundError) as exc:
+            print(json.dumps({"status": "FAIL", "error": sanitize_untrusted_text(f"Invalid --reference: {exc}", max_len=240), "pngs": []}))
+            return 1
 
     suffix = target.suffix.lower()
     if suffix == ".pptx":
@@ -602,8 +749,33 @@ def main() -> int:
         result = render_html_to_pngs(target, out_dir)
     elif suffix in MEDIA_SUFFIXES:
         result = render_media_to_keyframes(target, out_dir)
+    elif suffix in RASTER_SUFFIXES and ref_resolved is not None:
+        result = {
+            "status": "PASS",
+            "runtime_capture": "raster_passthrough",
+            "pngs": [str(target)],
+        }
     else:
         result = {"status": "FAIL", "error": f"Unsupported format: {suffix}", "pngs": []}
+
+    if ref_resolved is not None and result.get("status") == "PASS" and result.get("pngs"):
+        from PIL import Image
+
+        try:
+            comparison_path = stitch_reference_comparison(
+                ref_resolved,
+                Path(result["pngs"][0]),
+                out_dir / "comparison.png",
+            )
+            result["comparison_png"] = str(comparison_path)
+            result["reference_path"] = str(ref_resolved)
+            result["pngs"] = [str(comparison_path), *result["pngs"]]
+        except (ValueError, FileNotFoundError, OSError, Image.DecompressionBombError, MemoryError) as exc:
+            result = {
+                "status": "FAIL",
+                "error": sanitize_untrusted_text(f"Reference stitching failed: {exc}", max_len=240),
+                "pngs": [],
+            }
 
     print(json.dumps(result, indent=2))
     return 0 if result.get("status") == "PASS" else 1

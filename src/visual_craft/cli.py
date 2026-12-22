@@ -11,6 +11,7 @@ Subcommands:
   image         Generate a raster image via pluggable provider
   remotion      Install or render compositions in optional Remotion workspace
   feedback      Record/summarize human taste feedback and promotion candidates
+  taste-quiz    Run zero-token 2-minute local A/B taste tournament
   monthly-check Run standby monthly health & judge-calibration drift check
 """
 
@@ -29,6 +30,7 @@ from visual_craft import (
     render_capture,
     style_ledger,
     taste_feedback,
+    taste_tournament,
     visual_craft_monthly_check,
     visual_perception_audit,
 )
@@ -66,6 +68,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("image", add_help=False, help="Generate raster image via pluggable provider")
     sub.add_parser("remotion", add_help=False, help="Manage optional Remotion workspace")
     sub.add_parser("feedback", add_help=False, help="Record/summarize human taste feedback")
+    sub.add_parser("taste-quiz", add_help=False, help="Run zero-token local A/B taste tournament")
     sub.add_parser("monthly-check", add_help=False, help="Run standby monthly health & drift check")
 
     raw_args = list(sys.argv[1:] if argv is None else argv)
@@ -90,6 +93,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _dispatch("visual-craft remotion", remotion_runner.main, rest)
     if cmd == "feedback":
         return _dispatch("visual-craft feedback", lambda: taste_feedback.main(rest), [])
+    if cmd == "taste-quiz":
+        return _dispatch("visual-craft taste-quiz", lambda: taste_tournament.main(rest), [])
     if cmd == "monthly-check":
         return _dispatch("visual-craft monthly-check", lambda: visual_craft_monthly_check.main(rest), [])
 

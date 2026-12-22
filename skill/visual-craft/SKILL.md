@@ -27,6 +27,7 @@ This skill is harness-independent and uses the standalone `visual-craft` Python 
 - **Native Editable PowerPoint:** [references/pptx-native.md](references/pptx-native.md) — `python-pptx` bespoke slide geometry + `soffice`/`pdftoppm` rendering.
 - **Text-to-Image Generation:** [references/image-generation.md](references/image-generation.md) — pluggable image providers (`gemini`, `http-proxy`, `mock`) and V1 raster gates.
 - **Motion, GIFs & Video:** [references/remotion-motion.md](references/remotion-motion.md) — optional isolated `remotion/` workspace, `vhs`, two-pass `ffmpeg` GIFs, and 6-frame `keyframes.png` audits.
+- **Zero-Token Taste Tournament:** [references/taste-tournament.md](references/taste-tournament.md) — 2-minute local A/B swipe quiz (`$0.00`, 0 tokens) feeding `taste-feedback.jsonl`.
 - **CLI Commands:**
   - `visual-craft sample` — weighted non-repetitive direction sampler
   - `visual-craft check-ledger` — SHA-256, dHash, and axis-overlap reuse check
@@ -37,6 +38,7 @@ This skill is harness-independent and uses the standalone `visual-craft` Python 
   - `visual-craft image` — pluggable raster image generator
   - `visual-craft remotion` — isolated Remotion install & render wrapper
   - `visual-craft feedback` — append-only human taste feedback (`record`, `summary`, `promote-candidates`)
+  - `visual-craft taste-quiz` — `$0.00` zero-token local A/B taste tournament
   - `visual-craft monthly-check` — standby monthly health & judge-calibration drift check
 
 ---
@@ -47,6 +49,7 @@ This skill is harness-independent and uses the standalone `visual-craft` Python 
 |---|---|---|
 | `one-shot` *(default)* | Commercial-grade deliverable request | Runs hidden closed loop (`creative-director` -> executor -> V1 -> V2 -> delta/reset) and returns verified result + receipt (`max_renders = 5` UI/deck, `3` image/gif/video). |
 | `deep` *(opt-in)* | Explicitly requested (`--deep`) for hero visuals | Raises hard render cap (`max_renders = 10` UI/deck, `6` image/gif/video) while keeping weakest-dimension-only patching and automatic regression rollback. |
+| `taste-quiz` *(opt-in)* | Explicitly requested (`--taste-quiz`) | Runs the `$0.00` zero-token 2-minute local A/B taste tournament (`visual-craft taste-quiz`) and writes picks straight into `taste-feedback.jsonl`. |
 | `explore` | Explicitly requested (`--explore`) | Presents 3–4 divergent options for human selection before generating the final artifact. |
 
 | Modality | Executor Role | `max_renders` |

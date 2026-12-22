@@ -94,6 +94,21 @@ def extract_image_block(payload: Dict[str, Any]) -> Tuple[str, Optional[str]]:
                 mt = item.get("mime_type")
                 return item["data"], mt if isinstance(mt, str) else None
 
+    steps = payload.get("steps")
+    if isinstance(steps, list):
+        for step in reversed(steps[:32]):
+            if not isinstance(step, dict) or step.get("type") != "model_output":
+                continue
+            content = step.get("content")
+            if not isinstance(content, list):
+                continue
+            for part in reversed(content[:32]):
+                if isinstance(part, dict) and part.get("type") == "image" and isinstance(part.get("data"), str):
+                    mt = part.get("mime_type")
+                    if mt is not None and not isinstance(mt, str):
+                        raise ValueError("Invalid mime_type in image output part")
+                    return part["data"], mt
+
     raise ValueError("Missing generated image data block in provider response")
 
 

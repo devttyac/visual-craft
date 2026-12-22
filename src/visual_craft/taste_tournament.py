@@ -135,9 +135,10 @@ MAX_UPLOADS_PER_SESSION = 50
 MAX_RATES_PER_SESSION = 50
 MAX_VARIANTS_PER_SESSION = 50
 MAX_SUBMITS_PER_SESSION = 20
-GEN_BATCH_SIZE = 4
-MAX_GEN_BATCH_COUNT = 8
-MAX_GENERATED_IMAGES_PER_SESSION = 12
+GEN_BATCH_SIZE = 6
+MAX_GEN_BATCH_COUNT = 16
+MAX_GENERATED_IMAGES_PER_SESSION = 24
+MAX_CLI_GENERATED = 48
 MAX_GEN_REQUEST_BYTES = 1024
 MAX_RECIPE_BYTES = 16384
 MAX_USER_GENERATED = 64
@@ -699,6 +700,7 @@ def _build_fresh_sample_specs(
     count: int,
     seed: int,
     styles: Optional[List[str]] = None,
+    paired: bool = False,
 ) -> List[Dict[str, Any]]:
     """Build strictly static, allowlisted studio image specs with zero untrusted user text."""
     rng = random.Random(seed)
@@ -734,7 +736,7 @@ def _build_fresh_sample_specs(
         rng.shuffle(dirs)
     specs: List[Dict[str, Any]] = []
     for i in range(count):
-        mod, cat = targets[i % len(targets)]
+        mod, cat = targets[(i // 2 if paired else i) % len(targets)]
         d = dirs[i % len(dirs)]
         mod_label = MODALITY_LABELS[mod]
         cat_label = CATEGORY_LABELS[cat]
@@ -881,6 +883,59 @@ def build_taste_profile_summary(
     return core
 
 
+def _is_safe_card_ref(val: Any) -> bool:
+    if not isinstance(val, str) or not val or len(val) > 200:
+        return False
+    if val.startswith("/") or "\\" in val or "\x00" in val:
+        return False
+    parts = val.split("/")
+    return all(p and p not in (".", "..") for p in parts)
+
+
+def load_graded_card_ids(
+    feedback_log: Path,
+    cards: List[Dict[str, Any]],
+) -> List[str]:
+    """Return sorted card IDs that already have persisted tournament or browse ratings."""
+    try:
+        entries = load_feedback(feedback_log)
+    except (ValueError, FileNotFoundError, OSError, RecursionError):
+        return []
+    recorded_ids: Set[str] = set()
+    recorded_refs: Set[str] = set()
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        src = str(e.get("source", "")).strip().lower()
+        if src not in ("ab_tournament", "browse_gallery", "browse_rating"):
+            continue
+        cid = e.get("card_id")
+        cref = e.get("card_ref")
+        ppath = e.get("preview_path")
+        if isinstance(cid, str) and _SAFE_CARD_ID_RE.match(cid.strip()):
+            recorded_ids.add(cid.strip())
+        if _is_safe_card_ref(cref):
+            recorded_refs.add(cref)
+        if _is_safe_card_ref(ppath):
+            recorded_refs.add(ppath)
+    if not recorded_ids and not recorded_refs:
+        return []
+    matched: Set[str] = set()
+    for card in cards:
+        if not isinstance(card, dict):
+            continue
+        cid = str(card.get("id", "")).strip()
+        if not cid:
+            continue
+        rel = str(card.get("rel_path", "")).strip()
+        src = str(card.get("source", "")).strip().lower()
+        if rel and rel in recorded_refs:
+            matched.add(cid)
+        elif src not in ("generated", "user_ref", "custom") and cid in recorded_ids:
+            matched.add(cid)
+    return sorted(matched)
+
+
 def load_user_generated_cards(
     refs_dir: Path,
     *,
@@ -977,6 +1032,7 @@ def load_user_generated_cards(
             "axes": axes,
             "style_tags": style_tags,
             "path": str(fpath.resolve()),
+            "rel_path": fpath.relative_to(resolved_refs).as_posix(),
             "mime": mime,
             "source": "generated",
             "has_recipe": has_recipe,
@@ -1018,6 +1074,7 @@ def generate_fresh_sample_batch(
     seed: Optional[int] = None,
     styles: Optional[List[str]] = None,
     recreated_from: Optional[str] = None,
+    paired: bool = False,
     image_generator_fn: Optional[Any] = None,
     provider_name: str = "gemini",
     proxy_url: Optional[str] = None,
@@ -1033,7 +1090,7 @@ def generate_fresh_sample_batch(
 
     resolved_refs = _ensure_private_dir(refs_dir, allowed_roots=allowed_roots)
     gen_seed = seed if seed is not None else secrets.randbits(32)
-    specs = _build_fresh_sample_specs(modality, category, count, gen_seed, styles=styles)
+    specs = _build_fresh_sample_specs(modality, category, count, gen_seed, styles=styles, paired=paired)
     now_dt = dt.datetime.now(dt.timezone.utc)
     ts = now_dt.strftime("%Y%m%d%H%M%S")
     created_at = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1124,7 +1181,7 @@ def generate_fresh_sample_batch(
 
     created: List[Dict[str, Any]] = []
     errors: List[str] = []
-    with ThreadPoolExecutor(max_workers=min(4, len(prepared))) as pool:
+    with ThreadPoolExecutor(max_workers=min(3, len(prepared))) as pool:
         futs = [pool.submit(_run_one, item) for item in prepared]
         for fut in futs:
             try:
@@ -1401,6 +1458,7 @@ def render_tournament_html(
     can_generate: bool = False,
     max_generated: int = MAX_GENERATED_IMAGES_PER_SESSION,
     taste_profile: Optional[Dict[str, Any]] = None,
+    graded_card_ids: Optional[List[str]] = None,
 ) -> str:
     safe_modality = html.escape(modality, quote=True)
     safe_nonce = html.escape(script_nonce, quote=True)
@@ -1485,6 +1543,7 @@ def render_tournament_html(
         "pasteChips": list(PASTE_STYLE_CHIPS),
         "styles": [{"id": d["id"], "title": d["title"]} for d in _FRESH_STYLE_DIRECTIONS],
         "tasteProfile": {} if static_mode else (taste_profile or {}),
+        "gradedCardIds": [] if static_mode else list(graded_card_ids or []),
         "modalities": [{"id": m, "label": MODALITY_LABELS[m]} for m in VALID_MODALITIES],
         "categories": [
             {
@@ -1526,6 +1585,7 @@ def render_tournament_html(
     pickModality: (PAYLOAD.modality && PAYLOAD.modality !== "all") ? PAYLOAD.modality : "all",
     pickCategory: (PAYLOAD.category && PAYLOAD.category !== "all") ? PAYLOAD.category : "all",
     pickRounds: initRounds,
+    pickGenCount: Math.max(2, Math.min({GEN_BATCH_SIZE}, PAYLOAD.maxGenerated || {GEN_BATCH_SIZE})),
     activePairs: PAYLOAD.pairs || [],
     idx: 0,
     choices: [],
@@ -1536,6 +1596,7 @@ def render_tournament_html(
     sessionEnded: false,
     showTags: false,
     seenPairs: new Set(),
+    gradedCardIds: new Set(PAYLOAD.gradedCardIds || []),
     genRemaining: PAYLOAD.maxGenerated || 0,
     generating: false,
     batchMod: "all",
@@ -1843,7 +1904,9 @@ def render_tournament_html(
 
   function buildDynamicPairs(mod, cat, roundCount, preferredIds) {{
     const pool = (PAYLOAD.browseCards || []).filter(c =>
-      (mod === "all" || c.modality === mod) && (cat === "all" || c.category === cat)
+      (mod === "all" || c.modality === mod) &&
+      (cat === "all" || c.category === cat) &&
+      !state.gradedCardIds.has(c.id)
     );
     if (pool.length < 2) return [];
     const pref = (preferredIds instanceof Set && preferredIds.size) ? preferredIds : null;
@@ -1853,7 +1916,7 @@ def render_tournament_html(
       if (!byMod[m]) byMod[m] = [];
       byMod[m].push(c);
     }}
-    const modBuckets = [];
+    const modEntries = [];
     for (const m of Object.keys(byMod).sort()) {{
       const items = byMod[m];
       if (items.length < 2) continue;
@@ -1864,46 +1927,84 @@ def render_tournament_html(
         byCat[ck].push(x);
       }}
       const catKeys = Object.keys(byCat);
+      let subList;
       if (catKeys.every(ck => byCat[ck].length >= 2)) {{
-        modBuckets.push(catKeys.map(ck => byCat[ck]));
+        subList = catKeys.map(ck => byCat[ck]);
       }} else {{
-        modBuckets.push([items]);
+        const prefCats = pref ? catKeys.filter(ck => byCat[ck].filter(x => pref.has(x.id)).length >= 2) : [];
+        if (prefCats.length) {{
+          subList = [...prefCats.map(ck => byCat[ck]), items];
+        }} else {{
+          subList = [items];
+        }}
       }}
+      if (pref) {{
+        subList.sort((s1, s2) => {{
+          const c1 = s1.filter(x => pref.has(x.id)).length;
+          const c2 = s2.filter(x => pref.has(x.id)).length;
+          return c2 - c1;
+        }});
+      }}
+      const modPrefCount = pref ? items.filter(x => pref.has(x.id)).length : 0;
+      modEntries.push({{ m, subList, modPrefCount }});
     }}
-    const useMods = modBuckets.length ? modBuckets : [[pool]];
+    if (pref) {{
+      modEntries.sort((a, b) => b.modPrefCount - a.modPrefCount || a.m.localeCompare(b.m));
+    }}
+    const useMods = modEntries.length ? modEntries.map(e => e.subList) : [[pool]];
     const modPos = useMods.map(() => 0);
     const out = [];
     const pickedSigs = new Set();
-    let lastSig = "";
+    const usedCards = new Set();
+    const hasPrefMod = pref && modEntries.some(e => e.modPrefCount > 0);
     for (let i = 0; i < roundCount; i += 1) {{
-      const mi = i % useMods.length;
-      const subList = useMods[mi];
-      const sub = subList[modPos[mi] % subList.length];
-      modPos[mi] += 1;
-      const allCand = [];
-      for (let x = 0; x < sub.length; x += 1) {{
-        for (let y = x + 1; y < sub.length; y += 1) {{
-          const ca = sub[x];
-          const cb = sub[y];
-          const sig = [ca.id, cb.id].sort().join("|");
-          const hasPref = pref ? (pref.has(ca.id) || pref.has(cb.id)) : false;
-          const bothPref = pref ? (pref.has(ca.id) && pref.has(cb.id)) : false;
-          const seen = state.seenPairs.has(sig);
-          allCand.push({{ ca, cb, sig, hasPref, bothPref, seen, used: pickedSigs.has(sig) }});
+      const mi = hasPrefMod && i < modEntries.filter(e => e.modPrefCount > 0).length
+        ? i
+        : (i % useMods.length);
+      let sub = null;
+      let allCand = [];
+      for (let attempt = 0; attempt < useMods.length; attempt += 1) {{
+        const idxMod = (mi + attempt) % useMods.length;
+        const subList = useMods[idxMod];
+        for (let sTry = 0; sTry < subList.length; sTry += 1) {{
+          const candSub = subList[(modPos[idxMod] + sTry) % subList.length];
+          const cands = [];
+          for (let x = 0; x < candSub.length; x += 1) {{
+            for (let y = x + 1; y < candSub.length; y += 1) {{
+              const ca = candSub[x];
+              const cb = candSub[y];
+              const sig = [ca.id, cb.id].sort().join("|");
+              const hasPref = pref ? (pref.has(ca.id) || pref.has(cb.id)) : false;
+              const bothPref = pref ? (pref.has(ca.id) && pref.has(cb.id)) : false;
+              const seen = state.seenPairs.has(sig);
+              const disjoint = !usedCards.has(ca.id) && !usedCards.has(cb.id);
+              if (!pickedSigs.has(sig) && disjoint) {{
+                cands.push({{ ca, cb, sig, hasPref, bothPref, seen }});
+              }}
+            }}
+          }}
+          if (cands.length) {{
+            const bp = cands.filter(c => c.bothPref && !c.seen);
+            const hp = cands.filter(c => c.hasPref && !c.seen);
+            const un = cands.filter(c => !c.seen);
+            if (!allCand.length || bp.length || (!allCand.some(c => c.bothPref) && hp.length) || (!allCand.some(c => c.hasPref) && un.length)) {{
+              sub = candSub;
+              allCand = bp.length ? bp : (hp.length ? hp : (un.length ? un : cands));
+              modPos[idxMod] = (modPos[idxMod] + sTry + 1) % subList.length;
+              if (bp.length || (!pref && un.length)) break;
+            }}
+          }}
         }}
+        if (allCand.length && (allCand.some(c => c.bothPref) || !pref)) break;
       }}
-      let tier = allCand.filter(c => c.bothPref && !c.used && !c.seen);
-      if (!tier.length) tier = allCand.filter(c => c.hasPref && !c.used && !c.seen);
-      if (!tier.length) tier = allCand.filter(c => !c.used && !c.seen);
-      if (!tier.length) tier = allCand.filter(c => !c.used);
-      if (!tier.length) tier = allCand.filter(c => c.sig !== lastSig);
-      if (!tier.length) tier = allCand;
-      const pick = tier[Math.floor(Math.random() * tier.length)];
+      if (!allCand.length) break;
+      const pick = allCand[Math.floor(Math.random() * allCand.length)];
       const flip = Math.random() < 0.5;
       const a = flip ? pick.cb : pick.ca;
       const b = flip ? pick.ca : pick.cb;
       pickedSigs.add(pick.sig);
-      lastSig = pick.sig;
+      usedCards.add(a.id);
+      usedCards.add(b.id);
       out.push({{
         round_index: i,
         category: a.category === b.category ? a.category : "",
@@ -1920,22 +2021,27 @@ def render_tournament_html(
       return;
     }}
     const myGen = state.submitGen;
-    const wantCount = Math.min({GEN_BATCH_SIZE}, state.genRemaining);
+    const wantCount = Math.max(2, Math.min(state.pickGenCount || {GEN_BATCH_SIZE}, state.genRemaining));
     state.generating = true;
     if (triggerBtn) triggerBtn.disabled = true;
-    if (statusEl) statusEl.textContent = "Generating " + wantCount + " fresh studio samples... (~10s)";
+    if (statusEl) statusEl.textContent = "Generating " + wantCount + " fresh studio samples... (~" + Math.ceil(wantCount * 4.5) + "s)";
     if (!state.sessionEnded && state.tab === "quiz") progressEl.textContent = "Generating...";
     fetch("/generate-batch", {{
       method: "POST",
       headers: {{ "Content-Type": "application/json", "X-VC-Token": PAYLOAD.token }},
-      body: JSON.stringify({{ modality: mod, category: cat, count: wantCount }})
+      body: JSON.stringify({{ modality: mod, category: cat, count: wantCount, paired: true }})
     }}).then(r => r.json().then(j => ({{ ok: r.ok, status: r.status, data: j }})))
       .then(res => {{
         const canSwitchUi = myGen === state.submitGen && !state.sessionEnded && !state.submitting && state.tab === "quiz";
         if (!res.ok || !Array.isArray(res.data.cards) || !res.data.cards.length) {{
           if (typeof res.data.remaining === "number") state.genRemaining = res.data.remaining;
-          if (statusEl) statusEl.textContent = "Could not generate new samples (" + (res.data.error || "error") + "). Using unseen cards from your library.";
-          if (canSwitchUi && typeof fallbackFn === "function") fallbackFn();
+          if (canSwitchUi && typeof fallbackFn === "function") {{
+            if (statusEl) statusEl.textContent = "Could not generate new samples (" + (res.data.error || "error") + "). Using unseen cards from your library.";
+            fallbackFn();
+          }} else {{
+            if (statusEl) statusEl.textContent = "Could not generate new samples (" + (res.data.error || "error") + ").";
+            if (!state.sessionEnded && state.tab === "quiz" && state.pickerActive) progressEl.textContent = "Choose category";
+          }}
           return;
         }}
         state.genRemaining = typeof res.data.remaining === "number" ? res.data.remaining : Math.max(0, state.genRemaining - res.data.cards.length);
@@ -1950,7 +2056,12 @@ def render_tournament_html(
         }}
         const built = buildDynamicPairs(mod, cat, rounds, prefIds);
         if (!built.length) {{
-          if (typeof fallbackFn === "function") fallbackFn();
+          if (typeof fallbackFn === "function") {{
+            fallbackFn();
+          }} else {{
+            if (statusEl) statusEl.textContent = "Only " + res.data.cards.length + " fresh sample saved. Generate at least 2 ungraded cards to start.";
+            if (!state.sessionEnded && state.tab === "quiz" && state.pickerActive) progressEl.textContent = "Choose category";
+          }}
           return;
         }}
         state.activePairs = built;
@@ -1968,12 +2079,17 @@ def render_tournament_html(
         renderRound();
       }})
       .catch(() => {{
-        if (statusEl) statusEl.textContent = "Connection error generating fresh samples. Using existing library.";
-        if (myGen === state.submitGen && !state.sessionEnded && !state.submitting && state.tab === "quiz" && typeof fallbackFn === "function") fallbackFn();
+        if (myGen === state.submitGen && !state.sessionEnded && !state.submitting && state.tab === "quiz" && typeof fallbackFn === "function") {{
+          if (statusEl) statusEl.textContent = "Connection error generating fresh samples. Using existing library.";
+          fallbackFn();
+        }} else {{
+          if (statusEl) statusEl.textContent = "Connection error generating fresh samples.";
+          if (!state.sessionEnded && state.tab === "quiz" && state.pickerActive) progressEl.textContent = "Choose category";
+        }}
       }})
       .finally(() => {{
         state.generating = false;
-        if (triggerBtn) triggerBtn.disabled = false;
+        if (triggerBtn && !state.sessionEnded) triggerBtn.disabled = false;
       }});
   }}
 
@@ -2029,11 +2145,31 @@ def render_tournament_html(
     }}
     card.appendChild(rdRow);
 
-    const matchCount = (PAYLOAD.browseCards || []).filter(c =>
+    const poolCards = (PAYLOAD.browseCards || []).filter(c =>
       (state.pickModality === "all" || c.modality === state.pickModality) &&
       (state.pickCategory === "all" || c.category === state.pickCategory)
-    ).length;
-    const status = el("div", "meta", matchCount + (matchCount === 1 ? " card" : " cards") + " available in this pool." + (PAYLOAD.canGenerate ? (" Fresh AI budget: " + state.genRemaining + " / " + PAYLOAD.maxGenerated + " images left this session.") : ""));
+    );
+    const ungradedCards = poolCards.filter(c => !state.gradedCardIds.has(c.id));
+    const gradedCount = poolCards.length - ungradedCards.length;
+    const matchCount = ungradedCards.length;
+    if (PAYLOAD.canGenerate && state.genRemaining >= 2) {{
+      const genRow = el("div", "paste-row");
+      genRow.appendChild(el("span", "meta", "Fresh samples:"));
+      for (const n of [4, 6, 8, 12]) {{
+        const b = el("button", "chip" + (state.pickGenCount === n ? " active" : ""), String(n));
+        b.type = "button";
+        b.disabled = n > state.genRemaining;
+        b.addEventListener("click", () => {{ state.pickGenCount = n; renderQuizPicker(); }});
+        genRow.appendChild(b);
+      }}
+      card.appendChild(genRow);
+    }}
+    const statusMsg = matchCount < 2
+      ? (poolCards.length === 0
+          ? ("No designs in this pool yet." + (PAYLOAD.canGenerate ? " Click Generate Fresh Samples to create some." : " Paste a reference or choose another category."))
+          : ("Need at least 2 ungraded cards in this pool (" + matchCount + " left, " + gradedCount + " already graded and hidden)." + (PAYLOAD.canGenerate ? " Click Generate Fresh Samples to create new ones." : " Choose another category or paste references.")))
+      : (matchCount + " ungraded cards available" + (gradedCount ? (" (" + gradedCount + " already graded and hidden)") : "") + "." + (PAYLOAD.canGenerate ? (" Fresh AI budget: " + state.genRemaining + " / " + PAYLOAD.maxGenerated + " images left this session.") : ""));
+    const status = el("div", "meta", statusMsg);
     card.appendChild(status);
 
     const acts = el("div", "controls");
@@ -2043,7 +2179,7 @@ def render_tournament_html(
     startBtn.addEventListener("click", () => {{
       const built = buildDynamicPairs(state.pickModality, state.pickCategory, state.pickRounds);
       if (built.length < 1) {{
-        status.textContent = "Need at least 2 cards in this selection. Paste a reference or choose All.";
+        status.textContent = "No ungraded cards left in this selection. Click Generate Fresh Samples to create new ones.";
         return;
       }}
       state.activePairs = built;
@@ -2061,10 +2197,11 @@ def render_tournament_html(
     }});
     acts.appendChild(startBtn);
     if (PAYLOAD.canGenerate && state.genRemaining >= 2) {{
-      const genBtn = el("button", "act", "Generate " + Math.min({GEN_BATCH_SIZE}, state.genRemaining) + " Fresh Samples & Start");
+      const wantNow = Math.max(2, Math.min(state.pickGenCount || {GEN_BATCH_SIZE}, state.genRemaining));
+      const genBtn = el("button", "act", "Generate " + wantNow + " Fresh Samples & Start");
       genBtn.type = "button";
       genBtn.disabled = state.generating || state.sessionEnded;
-      genBtn.addEventListener("click", () => generateAndStartQuiz(state.pickModality, state.pickCategory, state.pickRounds, status, genBtn, () => startBtn.click()));
+      genBtn.addEventListener("click", () => generateAndStartQuiz(state.pickModality, state.pickCategory, state.pickRounds, status, genBtn, matchCount >= 2 ? () => startBtn.click() : null));
       acts.appendChild(genBtn);
     }}
     const pkBrowse = el("button", "act", "Browse Categories");
@@ -2132,6 +2269,9 @@ def render_tournament_html(
         }}
         if (res.ok && res.data.taste_profile) {{
           PAYLOAD.tasteProfile = res.data.taste_profile;
+        }}
+        if (res.ok) {{
+          state.gradedCardIds.add(cardId);
         }}
       }})
       .catch(() => {{ browseStatusEl.textContent = "Connection error while saving rating."; }});
@@ -2265,7 +2405,7 @@ def render_tournament_html(
         bgCard.appendChild(bgStyleRow);
         const bgCntRow = el("div", "paste-row");
         bgCntRow.appendChild(el("span", "meta", "Count:"));
-        for (const n of [2, 4, 6, 8]) {{
+        for (const n of [2, 4, 6, 8, 12, 16]) {{
           const b = el("button", "chip" + (state.batchCount === n ? " active" : ""), String(n));
           b.type = "button";
           b.disabled = n > state.genRemaining;
@@ -2602,7 +2742,8 @@ def render_tournament_html(
       againRow.style.marginTop = "10px";
       if (canRetry) {{
         const useFreshGen = PAYLOAD.canGenerate && PAYLOAD.showPicker && state.genRemaining >= 2 && !state.sessionEnded;
-        const againBtn = el("button", "act primary", useFreshGen ? "Run Another Quiz (Generate Fresh)" : "Run Another Quiz");
+        const wantFresh = useFreshGen ? Math.max(2, Math.min(state.pickGenCount || {GEN_BATCH_SIZE}, state.genRemaining)) : 0;
+        const againBtn = el("button", "act primary", useFreshGen ? ("Run Another Quiz (Generate " + wantFresh + " Fresh)") : "Run Another Quiz");
         againBtn.type = "button";
         againBtn.addEventListener("click", () => {{
           if (useFreshGen && state.genRemaining >= 2 && !state.sessionEnded) {{
@@ -2684,6 +2825,12 @@ def render_tournament_html(
         if (res.data.taste_profile) {{
           PAYLOAD.tasteProfile = res.data.taste_profile;
           if (state.tab === "history") renderHistory();
+        }}
+        for (const ch of state.choices) {{
+          if (ch.winner === "skip") continue;
+          const p = state.activePairs.find(x => x.round_index === ch.round_index);
+          if (p && p.card_a) state.gradedCardIds.add(p.card_a.id);
+          if (p && p.card_b) state.gradedCardIds.add(p.card_b.id);
         }}
         showDone("Taste preferences saved", res.data, false, true);
       }})
@@ -3397,6 +3544,10 @@ def record_tournament_results(
                 }
                 if card_obj.get("category") or pair_cat:
                     entry["category"] = card_obj.get("category") or pair_cat
+                if isinstance(card_obj.get("id"), str) and _SAFE_CARD_ID_RE.match(card_obj["id"]):
+                    entry["card_id"] = card_obj["id"]
+                if _is_safe_card_ref(card_obj.get("rel_path")):
+                    entry["card_ref"] = card_obj["rel_path"]
                 batch.append(entry)
         elif winner == "neither":
             for side, card_obj, s_axes, extra, note_txt in (
@@ -3424,6 +3575,10 @@ def record_tournament_results(
                 }
                 if card_obj.get("category") or pair_cat:
                     entry["category"] = card_obj.get("category") or pair_cat
+                if isinstance(card_obj.get("id"), str) and _SAFE_CARD_ID_RE.match(card_obj["id"]):
+                    entry["card_id"] = card_obj["id"]
+                if _is_safe_card_ref(card_obj.get("rel_path")):
+                    entry["card_ref"] = card_obj["rel_path"]
                 batch.append(entry)
 
     _log_path, all_entries = append_feedback_batch(feedback_log, batch)
@@ -3736,6 +3891,10 @@ def record_single_card_rating(
     }
     if cat:
         entry["category"] = cat
+    if _SAFE_CARD_ID_RE.match(cid):
+        entry["card_id"] = cid
+    if _is_safe_card_ref(card.get("rel_path")):
+        entry["card_ref"] = card["rel_path"]
     append_feedback_batch(feedback_log, [entry])
     return {
         "status": "PASS",
@@ -3924,8 +4083,8 @@ def build_tournament_server(
     image_provider: str = "none",
     image_proxy_url: Optional[str] = None,
 ) -> Tuple[ThreadingHTTPServer, str, str, threading.Event, Dict[str, Any]]:
-    if (isinstance(max_generated, bool) or not isinstance(max_generated, int) or not (0 <= max_generated <= 24)):
-        raise ValueError("max_generated must be an integer between 0 and 24")
+    if (isinstance(max_generated, bool) or not isinstance(max_generated, int) or not (0 <= max_generated <= MAX_CLI_GENERATED)):
+        raise ValueError(f"max_generated must be an integer between 0 and {MAX_CLI_GENERATED}")
     session_token = secrets.token_urlsafe(32)
     script_nonce = secrets.token_urlsafe(16)
     target_refs_dir = refs_dir if refs_dir is not None else get_default_refs_dir()
@@ -3935,6 +4094,7 @@ def build_tournament_server(
         if rcid and _SAFE_CARD_ID_RE.match(rcid) and ref.get("path") and ref.get("mime") and rcid not in card_images:
             card_images[rcid] = (Path(ref["path"]), str(ref["mime"]))
     card_meta = _collect_card_meta_map(pairs, browse_cards)
+    graded_card_ids = load_graded_card_ids(feedback_log, list(card_meta.values()))
     html_bytes = render_tournament_html(
         pairs,
         modality,
@@ -3953,6 +4113,7 @@ def build_tournament_server(
         can_generate=can_generate,
         max_generated=max_generated,
         taste_profile=build_taste_profile_summary(feedback_log, rejected_patterns),
+        graded_card_ids=graded_card_ids,
     ).encode("utf-8")
     done_event = threading.Event()
     result_box: Dict[str, Any] = {}
@@ -4123,6 +4284,11 @@ def build_tournament_server(
                 req_count = payload.get("count", GEN_BATCH_SIZE)
                 req_styles_raw = payload.get("styles")
                 recreate_id = payload.get("recreate_card_id")
+                raw_paired = payload.get("paired", False)
+                if not isinstance(raw_paired, bool):
+                    self._send_json(400, {"status": "FAIL", "error": "paired must be a boolean"})
+                    return
+                req_paired = raw_paired
                 req_styles: Optional[List[str]] = None
                 safe_recreate_id: Optional[str] = None
                 if recreate_id is not None:
@@ -4203,6 +4369,7 @@ def build_tournament_server(
                         req_count,
                         styles=req_styles,
                         recreated_from=safe_recreate_id,
+                        paired=req_paired,
                         image_generator_fn=image_generator_fn,
                         provider_name=image_provider,
                         proxy_url=image_proxy_url,
@@ -4326,6 +4493,7 @@ def build_tournament_server(
                                     "axes": {"style_ref": f"saved-{saved['category']}"},
                                     "style_tags": live_info["tags"],
                                     "path": live_info["path"],
+                                    "rel_path": live_info["rel_path"],
                                     "mime": live_info["mime"],
                                     "source": "user_ref",
                                 }
@@ -4547,8 +4715,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--skip-picker", action="store_true", help="Skip upfront quiz category picker")
     parser.add_argument("--exit-on-submit", action="store_true", help="Shut down server immediately after one quiz submission")
     parser.add_argument("--offline-only", action="store_true", help="Disable live AI sample generation (keep session strictly $0.00)")
-    parser.add_argument("--max-generated", type=int, default=MAX_GENERATED_IMAGES_PER_SESSION, help="Max fresh AI images generated per session (0..24)")
-    parser.add_argument("--generate-batch", type=int, default=None, help="Run headless batch generation (1..24) and exit")
+    parser.add_argument("--max-generated", type=int, default=MAX_GENERATED_IMAGES_PER_SESSION, help=f"Max fresh AI images generated per session (0..{MAX_CLI_GENERATED})")
+    parser.add_argument("--generate-batch", type=int, default=None, help=f"Run headless batch generation (1..{MAX_CLI_GENERATED}) and exit")
     parser.add_argument("--styles", default="", help="Comma-separated style IDs for --generate-batch")
     parser.add_argument("--image-provider", default="auto", choices=["auto", "gemini", "http-proxy", "mock", "none"], help="Provider for fresh Taste Studio sample generation")
     parser.add_argument("--image-proxy-url", default=os.environ.get("VISUAL_CRAFT_IMAGE_PROXY_URL", ""), help="Loopback http:// URL for http-proxy provider")
@@ -4576,13 +4744,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     if not (MIN_TIMEOUT <= args.timeout <= MAX_TIMEOUT):
         return _fail(f"timeout must be between {MIN_TIMEOUT} and {MAX_TIMEOUT}")
-    if not (0 <= args.max_generated <= 24):
-        return _fail("max-generated must be between 0 and 24")
+    if not (0 <= args.max_generated <= MAX_CLI_GENERATED):
+        return _fail(f"max-generated must be between 0 and {MAX_CLI_GENERATED}")
     if args.generate_batch is not None:
         if args.offline_only:
             return _fail("--generate-batch cannot run with --offline-only")
-        if not (1 <= args.generate_batch <= 24):
-            return _fail("--generate-batch must be between 1 and 24")
+        if not (1 <= args.generate_batch <= MAX_CLI_GENERATED):
+            return _fail(f"--generate-batch must be between 1 and {MAX_CLI_GENERATED}")
         raw_styles = [s.strip() for s in (args.styles or "").split(",") if s.strip()]
         for s in raw_styles:
             if s not in _STYLE_BY_ID:

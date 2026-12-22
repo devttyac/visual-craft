@@ -27,7 +27,7 @@ This skill is harness-independent and uses the standalone `visual-craft` Python 
 - **Native Editable PowerPoint:** [references/pptx-native.md](references/pptx-native.md) — `python-pptx` bespoke slide geometry + `soffice`/`pdftoppm` rendering.
 - **Text-to-Image Generation:** [references/image-generation.md](references/image-generation.md) — pluggable image providers (`gemini`, `http-proxy`, `mock`) and V1 raster gates.
 - **Motion, GIFs & Video:** [references/remotion-motion.md](references/remotion-motion.md) — optional isolated `remotion/` workspace, `vhs`, two-pass `ffmpeg` GIFs, and 6-frame `keyframes.png` audits.
-- **Zero-Token Taste Tournament & Screenshot Inbox:** [references/taste-tournament.md](references/taste-tournament.md) — 16-card Dribbble-grade studio deck with `saasui.design`-style **Browse Categories** folder grid, **A/B Taste Quiz**, and `Cmd+V` **Paste UI Screenshot** tab (`$0.00`, 0 tokens).
+- **Zero-Token Taste Studio & Design Inventory:** [references/taste-tournament.md](references/taste-tournament.md) — 32-card Dribbble-grade studio deck across all 5 modalities (**HTML/UI**, **Slide Decks**, **Raster Images**, **GIFs & Motion**, **Video**), upfront category picker, `saasui.design`-style folder browser, and `Cmd+V` paste inbox (`$0.00`, 0 tokens).
 - **CLI Commands:**
   - `visual-craft sample` — weighted non-repetitive direction sampler
   - `visual-craft check-ledger` — SHA-256, dHash, and axis-overlap reuse check
@@ -38,7 +38,7 @@ This skill is harness-independent and uses the standalone `visual-craft` Python 
   - `visual-craft image` — pluggable raster image generator
   - `visual-craft remotion` — isolated Remotion install & render wrapper
   - `visual-craft feedback` — append-only human taste feedback (`record`, `summary`, `promote-candidates`)
-  - `visual-craft taste-quiz` (`--modality ui|deck`, `--category all|website|dashboard|mobile|desktop`, `--browse-mode`, `--paste-mode`, `--image-dir`, `--static-html`, `--import-results`) — `$0.00` zero-token local A/B taste tournament, category browser & clipboard screenshot inbox
+  - `visual-craft taste-quiz` (`--modality all|ui|deck|image|gif|video`, `--category all|<cat>`, `--browse-mode`, `--paste-mode`, `--history-mode`, `--skip-picker`, `--image-dir`, `--static-html`, `--import-results`) — `$0.00` zero-token multi-artifact taste studio & clipboard inbox
   - `visual-craft monthly-check` — standby monthly health & judge-calibration drift check
 
 ---

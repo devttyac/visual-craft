@@ -1,0 +1,864 @@
+{
+  "schema_version": "1.0",
+  "source_repo": "Nutlope/hallmark",
+  "commit_sha": "04977e15f3dfd6ee4b74c887dac3eb52665d6c92",
+  "license": "MIT",
+  "archive_prefix": "hallmark-04977e15f3dfd6ee4b74c887dac3eb52665d6c92/",
+  "theme_count": 50,
+  "file_count": 100,
+  "total_bytes": 5663869,
+  "themes": [
+    {
+      "slug": "almanac",
+      "recipe_path": "hallmark-themes/almanac.md",
+      "preview_path": "taste-deck/hm-almanac.jpg"
+    },
+    {
+      "slug": "arcade",
+      "recipe_path": "hallmark-themes/arcade.md",
+      "preview_path": "taste-deck/hm-arcade.jpg"
+    },
+    {
+      "slug": "atelier",
+      "recipe_path": "hallmark-themes/atelier.md",
+      "preview_path": "taste-deck/hm-atelier.jpg"
+    },
+    {
+      "slug": "bloom",
+      "recipe_path": "hallmark-themes/bloom.md",
+      "preview_path": "taste-deck/hm-bloom.jpg"
+    },
+    {
+      "slug": "blueprint",
+      "recipe_path": "hallmark-themes/blueprint.md",
+      "preview_path": "taste-deck/hm-blueprint.jpg"
+    },
+    {
+      "slug": "broadside",
+      "recipe_path": "hallmark-themes/broadside.md",
+      "preview_path": "taste-deck/hm-broadside.jpg"
+    },
+    {
+      "slug": "brutal",
+      "recipe_path": "hallmark-themes/brutal.md",
+      "preview_path": "taste-deck/hm-brutal.jpg"
+    },
+    {
+      "slug": "carnival",
+      "recipe_path": "hallmark-themes/carnival.md",
+      "preview_path": "taste-deck/hm-carnival.jpg"
+    },
+    {
+      "slug": "cobalt",
+      "recipe_path": "hallmark-themes/cobalt.md",
+      "preview_path": "taste-deck/hm-cobalt.jpg"
+    },
+    {
+      "slug": "console",
+      "recipe_path": "hallmark-themes/console.md",
+      "preview_path": "taste-deck/hm-console.jpg"
+    },
+    {
+      "slug": "coral",
+      "recipe_path": "hallmark-themes/coral.md",
+      "preview_path": "taste-deck/hm-coral.jpg"
+    },
+    {
+      "slug": "darkroom",
+      "recipe_path": "hallmark-themes/darkroom.md",
+      "preview_path": "taste-deck/hm-darkroom.jpg"
+    },
+    {
+      "slug": "dose",
+      "recipe_path": "hallmark-themes/dose.md",
+      "preview_path": "taste-deck/hm-dose.jpg"
+    },
+    {
+      "slug": "dusk",
+      "recipe_path": "hallmark-themes/dusk.md",
+      "preview_path": "taste-deck/hm-dusk.jpg"
+    },
+    {
+      "slug": "editorial",
+      "recipe_path": "hallmark-themes/editorial.md",
+      "preview_path": "taste-deck/hm-editorial.jpg"
+    },
+    {
+      "slug": "formwork",
+      "recipe_path": "hallmark-themes/formwork.md",
+      "preview_path": "taste-deck/hm-formwork.jpg"
+    },
+    {
+      "slug": "furrow",
+      "recipe_path": "hallmark-themes/furrow.md",
+      "preview_path": "taste-deck/hm-furrow.jpg"
+    },
+    {
+      "slug": "garden",
+      "recipe_path": "hallmark-themes/garden.md",
+      "preview_path": "taste-deck/hm-garden.jpg"
+    },
+    {
+      "slug": "grid",
+      "recipe_path": "hallmark-themes/grid.md",
+      "preview_path": "taste-deck/hm-grid.jpg"
+    },
+    {
+      "slug": "halftone",
+      "recipe_path": "hallmark-themes/halftone.md",
+      "preview_path": "taste-deck/hm-halftone.jpg"
+    },
+    {
+      "slug": "hedgerow",
+      "recipe_path": "hallmark-themes/hedgerow.md",
+      "preview_path": "taste-deck/hm-hedgerow.jpg"
+    },
+    {
+      "slug": "hum",
+      "recipe_path": "hallmark-themes/hum.md",
+      "preview_path": "taste-deck/hm-hum.jpg"
+    },
+    {
+      "slug": "ink",
+      "recipe_path": "hallmark-themes/ink.md",
+      "preview_path": "taste-deck/hm-ink.jpg"
+    },
+    {
+      "slug": "kiln",
+      "recipe_path": "hallmark-themes/kiln.md",
+      "preview_path": "taste-deck/hm-kiln.jpg"
+    },
+    {
+      "slug": "loom",
+      "recipe_path": "hallmark-themes/loom.md",
+      "preview_path": "taste-deck/hm-loom.jpg"
+    },
+    {
+      "slug": "lumen",
+      "recipe_path": "hallmark-themes/lumen.md",
+      "preview_path": "taste-deck/hm-lumen.jpg"
+    },
+    {
+      "slug": "manifesto",
+      "recipe_path": "hallmark-themes/manifesto.md",
+      "preview_path": "taste-deck/hm-manifesto.jpg"
+    },
+    {
+      "slug": "midnight",
+      "recipe_path": "hallmark-themes/midnight.md",
+      "preview_path": "taste-deck/hm-midnight.jpg"
+    },
+    {
+      "slug": "newsprint",
+      "recipe_path": "hallmark-themes/newsprint.md",
+      "preview_path": "taste-deck/hm-newsprint.jpg"
+    },
+    {
+      "slug": "overprint",
+      "recipe_path": "hallmark-themes/overprint.md",
+      "preview_path": "taste-deck/hm-overprint.jpg"
+    },
+    {
+      "slug": "pasteup",
+      "recipe_path": "hallmark-themes/pasteup.md",
+      "preview_path": "taste-deck/hm-pasteup.jpg"
+    },
+    {
+      "slug": "piste",
+      "recipe_path": "hallmark-themes/piste.md",
+      "preview_path": "taste-deck/hm-piste.jpg"
+    },
+    {
+      "slug": "refract",
+      "recipe_path": "hallmark-themes/refract.md",
+      "preview_path": "taste-deck/hm-refract.jpg"
+    },
+    {
+      "slug": "ribbon",
+      "recipe_path": "hallmark-themes/ribbon.md",
+      "preview_path": "taste-deck/hm-ribbon.jpg"
+    },
+    {
+      "slug": "rim",
+      "recipe_path": "hallmark-themes/rim.md",
+      "preview_path": "taste-deck/hm-rim.jpg"
+    },
+    {
+      "slug": "riso",
+      "recipe_path": "hallmark-themes/riso.md",
+      "preview_path": "taste-deck/hm-riso.jpg"
+    },
+    {
+      "slug": "solstice",
+      "recipe_path": "hallmark-themes/solstice.md",
+      "preview_path": "taste-deck/hm-solstice.jpg"
+    },
+    {
+      "slug": "specimen",
+      "recipe_path": "hallmark-themes/specimen.md",
+      "preview_path": "taste-deck/hm-specimen.jpg"
+    },
+    {
+      "slug": "spore",
+      "recipe_path": "hallmark-themes/spore.md",
+      "preview_path": "taste-deck/hm-spore.jpg"
+    },
+    {
+      "slug": "sport",
+      "recipe_path": "hallmark-themes/sport.md",
+      "preview_path": "taste-deck/hm-sport.jpg"
+    },
+    {
+      "slug": "squeeze",
+      "recipe_path": "hallmark-themes/squeeze.md",
+      "preview_path": "taste-deck/hm-squeeze.jpg"
+    },
+    {
+      "slug": "sticker",
+      "recipe_path": "hallmark-themes/sticker.md",
+      "preview_path": "taste-deck/hm-sticker.jpg"
+    },
+    {
+      "slug": "studio",
+      "recipe_path": "hallmark-themes/studio.md",
+      "preview_path": "taste-deck/hm-studio.jpg"
+    },
+    {
+      "slug": "terminal",
+      "recipe_path": "hallmark-themes/terminal.md",
+      "preview_path": "taste-deck/hm-terminal.jpg"
+    },
+    {
+      "slug": "terrazzo",
+      "recipe_path": "hallmark-themes/terrazzo.md",
+      "preview_path": "taste-deck/hm-terrazzo.jpg"
+    },
+    {
+      "slug": "ultraviolet",
+      "recipe_path": "hallmark-themes/ultraviolet.md",
+      "preview_path": "taste-deck/hm-ultraviolet.jpg"
+    },
+    {
+      "slug": "vantage",
+      "recipe_path": "hallmark-themes/vantage.md",
+      "preview_path": "taste-deck/hm-vantage.jpg"
+    },
+    {
+      "slug": "vellum",
+      "recipe_path": "hallmark-themes/vellum.md",
+      "preview_path": "taste-deck/hm-vellum.jpg"
+    },
+    {
+      "slug": "wayfind",
+      "recipe_path": "hallmark-themes/wayfind.md",
+      "preview_path": "taste-deck/hm-wayfind.jpg"
+    },
+    {
+      "slug": "werkstatt",
+      "recipe_path": "hallmark-themes/werkstatt.md",
+      "preview_path": "taste-deck/hm-werkstatt.jpg"
+    }
+  ],
+  "files": {
+    "hallmark-themes/almanac.md": {
+      "sha256": "b5c85e7c96cda4f13af81dd42c020c7eae7c4f63b4530b7e9fcef09340d96efc",
+      "size": 7491,
+      "kind": "recipe",
+      "slug": "almanac"
+    },
+    "hallmark-themes/arcade.md": {
+      "sha256": "a6e6d644412e9cbe0172fa784bc05a69767c792a642ab860e6da1af33ef861f9",
+      "size": 7504,
+      "kind": "recipe",
+      "slug": "arcade"
+    },
+    "hallmark-themes/atelier.md": {
+      "sha256": "8cffffd26a857adab803fd0e1c5eb49ade86cd486a8dc3c576728032a84a5ccf",
+      "size": 7851,
+      "kind": "recipe",
+      "slug": "atelier"
+    },
+    "hallmark-themes/bloom.md": {
+      "sha256": "2965adfc995a5605078f45b4ca09a549f1587e6b960fa1986890850668543660",
+      "size": 7995,
+      "kind": "recipe",
+      "slug": "bloom"
+    },
+    "hallmark-themes/blueprint.md": {
+      "sha256": "9de09c493df045f8b3f720638248d21f857b076be264e7ee0262e9877a5040d6",
+      "size": 7561,
+      "kind": "recipe",
+      "slug": "blueprint"
+    },
+    "hallmark-themes/broadside.md": {
+      "sha256": "9a4ebceef5ca462a0b7ade98250a07ad33cfa40f97f6e78434e638fa9e626222",
+      "size": 7360,
+      "kind": "recipe",
+      "slug": "broadside"
+    },
+    "hallmark-themes/brutal.md": {
+      "sha256": "4e087f62f815635cbf9c1a7f2a58db77c610ae97f31bef70acd777871859aa97",
+      "size": 7065,
+      "kind": "recipe",
+      "slug": "brutal"
+    },
+    "hallmark-themes/carnival.md": {
+      "sha256": "fc8e876e5a1c23bda103719b61a7440e203ff91ff050ebded53f732108c43b82",
+      "size": 7588,
+      "kind": "recipe",
+      "slug": "carnival"
+    },
+    "hallmark-themes/cobalt.md": {
+      "sha256": "d24a5609f0c42e6ff6a1976d5f7f0651ec40eed69db5d6c4680c1385a65f2007",
+      "size": 7990,
+      "kind": "recipe",
+      "slug": "cobalt"
+    },
+    "hallmark-themes/console.md": {
+      "sha256": "d52eda46d5480ab0123f78ab83ea1187813f4b26ddb02d0f4e61e2b511ae6309",
+      "size": 7598,
+      "kind": "recipe",
+      "slug": "console"
+    },
+    "hallmark-themes/coral.md": {
+      "sha256": "f8444921b5e751b3b9be94d448aaee502e509729aa89411ff887087777bb1c28",
+      "size": 7966,
+      "kind": "recipe",
+      "slug": "coral"
+    },
+    "hallmark-themes/darkroom.md": {
+      "sha256": "946e2233f310dde0304f970070408a7ff6581e3b442faaa14da80f39e31e9499",
+      "size": 7591,
+      "kind": "recipe",
+      "slug": "darkroom"
+    },
+    "hallmark-themes/dose.md": {
+      "sha256": "780a5e57a813b3008ac6a8c7287affc5516a68e51310d77df890286f6d6369f5",
+      "size": 7912,
+      "kind": "recipe",
+      "slug": "dose"
+    },
+    "hallmark-themes/dusk.md": {
+      "sha256": "47cf0ede99ba90b88cec14eb2ec80d5fd9e003e9ed3878708275553e2c52d4bf",
+      "size": 7955,
+      "kind": "recipe",
+      "slug": "dusk"
+    },
+    "hallmark-themes/editorial.md": {
+      "sha256": "cafd967f2ac736c9927a749de1b8f4216183e3fa3adce95e638d124b2de5876f",
+      "size": 7551,
+      "kind": "recipe",
+      "slug": "editorial"
+    },
+    "hallmark-themes/formwork.md": {
+      "sha256": "e2c0f88b2a83eec6ac076be536cd71cfd883bb21a234c268bba0ccd12e773416",
+      "size": 7444,
+      "kind": "recipe",
+      "slug": "formwork"
+    },
+    "hallmark-themes/furrow.md": {
+      "sha256": "16f9ffc0fe9588754d25a96a32d6ca25e4b5a918623e90a1ee0dc5006953fc89",
+      "size": 7914,
+      "kind": "recipe",
+      "slug": "furrow"
+    },
+    "hallmark-themes/garden.md": {
+      "sha256": "2f2197da95ef795a10eeef1c60f9ae98e62ca110c34260035b9789c1f3486185",
+      "size": 7041,
+      "kind": "recipe",
+      "slug": "garden"
+    },
+    "hallmark-themes/grid.md": {
+      "sha256": "0f81c1efa45ec32ae3bd24b15eb96144edff8e018eec7a3d6a6a8bb25e42f520",
+      "size": 7803,
+      "kind": "recipe",
+      "slug": "grid"
+    },
+    "hallmark-themes/halftone.md": {
+      "sha256": "a19da44930e5c475cf9c285f939d959ab590da17faea21426387332a5d8ca682",
+      "size": 7498,
+      "kind": "recipe",
+      "slug": "halftone"
+    },
+    "hallmark-themes/hedgerow.md": {
+      "sha256": "23371c7894032ccc4f51236539d535d9c47b201b3007a40949db234c19b84ddd",
+      "size": 7181,
+      "kind": "recipe",
+      "slug": "hedgerow"
+    },
+    "hallmark-themes/hum.md": {
+      "sha256": "180ef874894a544230f4e3a867a7120da3a79d5994d15737e806e0373e4cc5c7",
+      "size": 7485,
+      "kind": "recipe",
+      "slug": "hum"
+    },
+    "hallmark-themes/ink.md": {
+      "sha256": "7dd419ccec59a33461c86d894856085edaeddd6139f8eb9eff22f22e45fbdf9f",
+      "size": 7347,
+      "kind": "recipe",
+      "slug": "ink"
+    },
+    "hallmark-themes/kiln.md": {
+      "sha256": "94909cf878a89b88ba96d3a69dfccb64ce32968a3a4544a920a9c927d5a56fd4",
+      "size": 7467,
+      "kind": "recipe",
+      "slug": "kiln"
+    },
+    "hallmark-themes/loom.md": {
+      "sha256": "835789caae2ef444b1db967411856f79ddcf844c8a988f75a62f3f5d4b53d819",
+      "size": 7578,
+      "kind": "recipe",
+      "slug": "loom"
+    },
+    "hallmark-themes/lumen.md": {
+      "sha256": "8a202bde1d9eb9b4615b0f0e2279adeb5c95a82dedd003fdba1613c70b715450",
+      "size": 7604,
+      "kind": "recipe",
+      "slug": "lumen"
+    },
+    "hallmark-themes/manifesto.md": {
+      "sha256": "326c63f732128ed5cda8ff3187793ffe9bcb56936387367cc932b5a3e216b862",
+      "size": 7212,
+      "kind": "recipe",
+      "slug": "manifesto"
+    },
+    "hallmark-themes/midnight.md": {
+      "sha256": "cb29035685b63a56762c291dc4246c6a66c6ec6d8bc4559d6823ee2d2a80e40d",
+      "size": 6998,
+      "kind": "recipe",
+      "slug": "midnight"
+    },
+    "hallmark-themes/newsprint.md": {
+      "sha256": "2fd477d10f9dde600993486a7dab5ff5f643c8821833cb3837f176005eafb5e0",
+      "size": 7373,
+      "kind": "recipe",
+      "slug": "newsprint"
+    },
+    "hallmark-themes/overprint.md": {
+      "sha256": "79010c27e619fad842da18559658c83cec86172266b00bb5933871b3f7bf852b",
+      "size": 7597,
+      "kind": "recipe",
+      "slug": "overprint"
+    },
+    "hallmark-themes/pasteup.md": {
+      "sha256": "7e8d5013bda81e945f27b401f967f08e41bbc7d10ddc14d1ef7dd91c25f95c3d",
+      "size": 7568,
+      "kind": "recipe",
+      "slug": "pasteup"
+    },
+    "hallmark-themes/piste.md": {
+      "sha256": "79c1b4b7297467d9a0d057ad790d475f4b88a41af1867172dfd77b951cda803a",
+      "size": 7082,
+      "kind": "recipe",
+      "slug": "piste"
+    },
+    "hallmark-themes/refract.md": {
+      "sha256": "74970c11c5759685610608fc569e18eb409f12ac479c3409c9156a8a352c5fdc",
+      "size": 7953,
+      "kind": "recipe",
+      "slug": "refract"
+    },
+    "hallmark-themes/ribbon.md": {
+      "sha256": "0bcc8708d3ceec0cb246fa134a4fcf8e019fa8012af1f87646737cc1c8b324a1",
+      "size": 7906,
+      "kind": "recipe",
+      "slug": "ribbon"
+    },
+    "hallmark-themes/rim.md": {
+      "sha256": "ac134e8ccbda501b660f4cd83ace56059f2b254b187f574a612460c7c796e49f",
+      "size": 7018,
+      "kind": "recipe",
+      "slug": "rim"
+    },
+    "hallmark-themes/riso.md": {
+      "sha256": "333577e736f793c94161994dd8087c583ab53dd5af50a5dc63c3bfc5f4bf28ad",
+      "size": 7585,
+      "kind": "recipe",
+      "slug": "riso"
+    },
+    "hallmark-themes/solstice.md": {
+      "sha256": "6813e8556faa9e34637ce52a2cefadbf74795e7956503f14cf1c672c3f92c5d1",
+      "size": 7346,
+      "kind": "recipe",
+      "slug": "solstice"
+    },
+    "hallmark-themes/specimen.md": {
+      "sha256": "f9ed583e2adfe885eced94374fed3f697ff932705eee029a9c226d4db39667ed",
+      "size": 6880,
+      "kind": "recipe",
+      "slug": "specimen"
+    },
+    "hallmark-themes/spore.md": {
+      "sha256": "2b4f30287f6779404104a98bddd2f2876f000abad2533228c9aa105b3c30ca7d",
+      "size": 7312,
+      "kind": "recipe",
+      "slug": "spore"
+    },
+    "hallmark-themes/sport.md": {
+      "sha256": "5714651df7c46925357d33876e498ac4ecaa3c8b3d50bee5ead3bf7ce54d863a",
+      "size": 7425,
+      "kind": "recipe",
+      "slug": "sport"
+    },
+    "hallmark-themes/squeeze.md": {
+      "sha256": "d007f2f09a6d8da5cf53a9fe98bc9cb3ead7f013d71569b605e65e7f295b2cb5",
+      "size": 7579,
+      "kind": "recipe",
+      "slug": "squeeze"
+    },
+    "hallmark-themes/sticker.md": {
+      "sha256": "5c266f131f506d7ba2e51e12015141e8d1ac394523ce537504a6b21336f0f953",
+      "size": 7554,
+      "kind": "recipe",
+      "slug": "sticker"
+    },
+    "hallmark-themes/studio.md": {
+      "sha256": "7e0352a5de3485bbc61043c412258490aa7750eab03a5534a422a717f44db194",
+      "size": 7629,
+      "kind": "recipe",
+      "slug": "studio"
+    },
+    "hallmark-themes/terminal.md": {
+      "sha256": "cb5104b31d31e2ece13cc736a2ee5819d9b80a3272ff5a905e0f772c2865f19e",
+      "size": 7564,
+      "kind": "recipe",
+      "slug": "terminal"
+    },
+    "hallmark-themes/terrazzo.md": {
+      "sha256": "9f2a03aa0670fe7caef3789e077eb917483034a38c756b45977ea9f27ee1dc02",
+      "size": 7034,
+      "kind": "recipe",
+      "slug": "terrazzo"
+    },
+    "hallmark-themes/ultraviolet.md": {
+      "sha256": "b706384370d51ad849faaa87f80c2beeff9d14ca2f253385d20e28ac09bc9569",
+      "size": 7359,
+      "kind": "recipe",
+      "slug": "ultraviolet"
+    },
+    "hallmark-themes/vantage.md": {
+      "sha256": "08405ead89e69270c2fa5946c6d3f7905168d10eb06a34502c5c129d262f96db",
+      "size": 7295,
+      "kind": "recipe",
+      "slug": "vantage"
+    },
+    "hallmark-themes/vellum.md": {
+      "sha256": "4914d9e6ca704d55b57fe6630ca2edc1ed49dea0fdd0912c97d437939fd3e893",
+      "size": 7606,
+      "kind": "recipe",
+      "slug": "vellum"
+    },
+    "hallmark-themes/wayfind.md": {
+      "sha256": "7849521b843f82a3956727e0d06a595d6ecec5f501f4c31f577bf4bd1bae9e2c",
+      "size": 7351,
+      "kind": "recipe",
+      "slug": "wayfind"
+    },
+    "hallmark-themes/werkstatt.md": {
+      "sha256": "b3a31e2acb8a15ca46bbb194f23b9555ef19d9c70ceb1cf67d9fde3b55b7e08a",
+      "size": 7441,
+      "kind": "recipe",
+      "slug": "werkstatt"
+    },
+    "taste-deck/hm-almanac.jpg": {
+      "sha256": "a78b5a78a662ebd6a54be31b581bfd7447d391cff549c503025f0f762f4bddb5",
+      "size": 99885,
+      "kind": "preview",
+      "slug": "almanac"
+    },
+    "taste-deck/hm-arcade.jpg": {
+      "sha256": "dad3bbcf4cc25bf8e97e03d034ceed2f2bf0f8a9ea308afe60b559f04bb40f04",
+      "size": 101185,
+      "kind": "preview",
+      "slug": "arcade"
+    },
+    "taste-deck/hm-atelier.jpg": {
+      "sha256": "1f7d16373c8ab9d949084599c87777060c24b298fec9fd382fe7cc0066d6ec03",
+      "size": 91926,
+      "kind": "preview",
+      "slug": "atelier"
+    },
+    "taste-deck/hm-bloom.jpg": {
+      "sha256": "6dcda211f142627c455ec800442038475341cfcbdae83c529753283427066081",
+      "size": 82847,
+      "kind": "preview",
+      "slug": "bloom"
+    },
+    "taste-deck/hm-blueprint.jpg": {
+      "sha256": "dec761657594b854635572f498e6d7428068b132e314df782b07d31e7e06d777",
+      "size": 101363,
+      "kind": "preview",
+      "slug": "blueprint"
+    },
+    "taste-deck/hm-broadside.jpg": {
+      "sha256": "86e56076fb37223a448c354ea1148890167e85036b3189c51296a176c97bc978",
+      "size": 131008,
+      "kind": "preview",
+      "slug": "broadside"
+    },
+    "taste-deck/hm-brutal.jpg": {
+      "sha256": "cafd8a53eb83fe09efb0250f2006fd517c3218959afc337024bfe775e4bc7bbf",
+      "size": 114728,
+      "kind": "preview",
+      "slug": "brutal"
+    },
+    "taste-deck/hm-carnival.jpg": {
+      "sha256": "9a0a139afb7f1ca0ac65d55157432c5ed91e23371b7b6116e3e6937b675712a5",
+      "size": 132812,
+      "kind": "preview",
+      "slug": "carnival"
+    },
+    "taste-deck/hm-cobalt.jpg": {
+      "sha256": "695cf419c3cc734c8fa9e6d23e0692385990bcd55349bb689300431392d0e3cd",
+      "size": 103331,
+      "kind": "preview",
+      "slug": "cobalt"
+    },
+    "taste-deck/hm-console.jpg": {
+      "sha256": "665f07532303613d55c3832ac7141c2b007cb3a34bb245882bef3ab74e6e1cf1",
+      "size": 70036,
+      "kind": "preview",
+      "slug": "console"
+    },
+    "taste-deck/hm-coral.jpg": {
+      "sha256": "dbb7596586c0563122935ab602e627cc621fe6939013619b6a1c552d5f25a03e",
+      "size": 81948,
+      "kind": "preview",
+      "slug": "coral"
+    },
+    "taste-deck/hm-darkroom.jpg": {
+      "sha256": "d8a7136d01223a7b6d2193d30c0c2e549e2967da65fb69fd33eee55df9f149c1",
+      "size": 154305,
+      "kind": "preview",
+      "slug": "darkroom"
+    },
+    "taste-deck/hm-dose.jpg": {
+      "sha256": "7bdf523555d21e8c89b04ab77af15a816a3c7bf84055c7c780b77d891cd4c735",
+      "size": 79672,
+      "kind": "preview",
+      "slug": "dose"
+    },
+    "taste-deck/hm-dusk.jpg": {
+      "sha256": "f38be2c20d3d2183dfdb127fc2a9df71e3f16e413b8fda56146567a05e5a9514",
+      "size": 93157,
+      "kind": "preview",
+      "slug": "dusk"
+    },
+    "taste-deck/hm-editorial.jpg": {
+      "sha256": "a5f3ecdbe561cfbe06374706beac154bc47a77b12ac964c742b412eec6a3e0df",
+      "size": 111404,
+      "kind": "preview",
+      "slug": "editorial"
+    },
+    "taste-deck/hm-formwork.jpg": {
+      "sha256": "dc52b44d0dd300d54d0fad5f18b032e7b29f0288da546fbfa4dd73baa0d4e255",
+      "size": 116193,
+      "kind": "preview",
+      "slug": "formwork"
+    },
+    "taste-deck/hm-furrow.jpg": {
+      "sha256": "2f6decb95504070eaf484c051da77a4ec0713d2b2cc55eabdc7d99ce740acc99",
+      "size": 148449,
+      "kind": "preview",
+      "slug": "furrow"
+    },
+    "taste-deck/hm-garden.jpg": {
+      "sha256": "a0d649ed96f7462dbef00047685151a3ca3e8a72e9672f240b21a82d798a9740",
+      "size": 149502,
+      "kind": "preview",
+      "slug": "garden"
+    },
+    "taste-deck/hm-grid.jpg": {
+      "sha256": "511ed8d58f8abb1fe86d53166c3966c4046c1000ccc7075d6c312ba3efc67f70",
+      "size": 73542,
+      "kind": "preview",
+      "slug": "grid"
+    },
+    "taste-deck/hm-halftone.jpg": {
+      "sha256": "a84cb1876366b5e1070ce1a70b22f263a7a963372587ff92076c0492c7f2d9db",
+      "size": 104490,
+      "kind": "preview",
+      "slug": "halftone"
+    },
+    "taste-deck/hm-hedgerow.jpg": {
+      "sha256": "ac564eb0f3c8553cd5a077b8f5da38a1bb1d2c7a78e4e8ebb8aafe91ee448f95",
+      "size": 123319,
+      "kind": "preview",
+      "slug": "hedgerow"
+    },
+    "taste-deck/hm-hum.jpg": {
+      "sha256": "22c73e8bdb16fd96165cc4d003a82cf321e1d274f6c3c538015e0d3ae823802e",
+      "size": 130495,
+      "kind": "preview",
+      "slug": "hum"
+    },
+    "taste-deck/hm-ink.jpg": {
+      "sha256": "18802cca6d7428c50a0e9d3051f7aa321f0f4749e14dd941107b30266346c62e",
+      "size": 75097,
+      "kind": "preview",
+      "slug": "ink"
+    },
+    "taste-deck/hm-kiln.jpg": {
+      "sha256": "2ef6da1860464f7d189d6e0e371b97b1e17b4ee107e1e68b7555aafc96685123",
+      "size": 91613,
+      "kind": "preview",
+      "slug": "kiln"
+    },
+    "taste-deck/hm-loom.jpg": {
+      "sha256": "a71f16f59ec0c9710d5f6cd4f3eec0fbe3536e31b194b1e25dbb924618765f64",
+      "size": 132303,
+      "kind": "preview",
+      "slug": "loom"
+    },
+    "taste-deck/hm-lumen.jpg": {
+      "sha256": "d7f66625e11d7d495c89748c6f43db49b5542040d1c091a109802a7098d1cc84",
+      "size": 106712,
+      "kind": "preview",
+      "slug": "lumen"
+    },
+    "taste-deck/hm-manifesto.jpg": {
+      "sha256": "c900e70ac48d01d133acdcbda0310d9c0fd53a0474d7a1b1344291a70b3c89bd",
+      "size": 85855,
+      "kind": "preview",
+      "slug": "manifesto"
+    },
+    "taste-deck/hm-midnight.jpg": {
+      "sha256": "6f49568b885ba74035faa5a2608c51a079cd7a2eebe7e1967fa0225958b0c82e",
+      "size": 86091,
+      "kind": "preview",
+      "slug": "midnight"
+    },
+    "taste-deck/hm-newsprint.jpg": {
+      "sha256": "fdac566be09a8ea6891f79ccb70f1f2c47abe12a3fb476c3874031eece6e0fe6",
+      "size": 154148,
+      "kind": "preview",
+      "slug": "newsprint"
+    },
+    "taste-deck/hm-overprint.jpg": {
+      "sha256": "415342811cfecc22d267d93afb07c12dfa12d8823a2e2c5852c9a587d9f462de",
+      "size": 84649,
+      "kind": "preview",
+      "slug": "overprint"
+    },
+    "taste-deck/hm-pasteup.jpg": {
+      "sha256": "664423a43e4906e63ab9610b8c327af1baddb611a14109b453a7ed04505ba0c2",
+      "size": 111056,
+      "kind": "preview",
+      "slug": "pasteup"
+    },
+    "taste-deck/hm-piste.jpg": {
+      "sha256": "39c73cb56040dc5ab13b6bb7927d0dfdacfc7802ef1d22d9c1c13f39faf1500b",
+      "size": 118882,
+      "kind": "preview",
+      "slug": "piste"
+    },
+    "taste-deck/hm-refract.jpg": {
+      "sha256": "43b0c7245536dc7f83608b3881221a90e68f78a6c7223006b75e47cc86b1a719",
+      "size": 84000,
+      "kind": "preview",
+      "slug": "refract"
+    },
+    "taste-deck/hm-ribbon.jpg": {
+      "sha256": "a5848452f358eb7e8f7fae3b1592fe04b9f1fb09c92551c372def878529512d0",
+      "size": 67143,
+      "kind": "preview",
+      "slug": "ribbon"
+    },
+    "taste-deck/hm-rim.jpg": {
+      "sha256": "bbc6f916316da6f6d03b01dfc798efd0c8f8b94d80155049f0a1a497a3560811",
+      "size": 115325,
+      "kind": "preview",
+      "slug": "rim"
+    },
+    "taste-deck/hm-riso.jpg": {
+      "sha256": "b02f0c68760cab70cf971cacc2669fe32472f1f3eb2998f8c7706c4fafb678ca",
+      "size": 113102,
+      "kind": "preview",
+      "slug": "riso"
+    },
+    "taste-deck/hm-solstice.jpg": {
+      "sha256": "5d6bcf025a79c4b117ccc2ede5cc69f5334bfc65ed8107b1068a9689cfff7abf",
+      "size": 100411,
+      "kind": "preview",
+      "slug": "solstice"
+    },
+    "taste-deck/hm-specimen.jpg": {
+      "sha256": "9735716ddda7bba0f62d1d35743256ad1b718038fbd6924e341bceb3dfa62150",
+      "size": 64586,
+      "kind": "preview",
+      "slug": "specimen"
+    },
+    "taste-deck/hm-spore.jpg": {
+      "sha256": "b2493347715fb49d6d30040ae3ea85885571709bd588f2222722a1af317a704a",
+      "size": 70176,
+      "kind": "preview",
+      "slug": "spore"
+    },
+    "taste-deck/hm-sport.jpg": {
+      "sha256": "51a51694055ef122de7e6be01f5d881fec696d86df5192557aefd90d12bb1b84",
+      "size": 109685,
+      "kind": "preview",
+      "slug": "sport"
+    },
+    "taste-deck/hm-squeeze.jpg": {
+      "sha256": "570529d5d842ca14a60d9689d3c4997eac31e463c5a9df3d386d39f36091224b",
+      "size": 105257,
+      "kind": "preview",
+      "slug": "squeeze"
+    },
+    "taste-deck/hm-sticker.jpg": {
+      "sha256": "ccbf946b230eae35f8ba35b7ceb362bd082b0c6240e1ff3695a07f9e948d6320",
+      "size": 90110,
+      "kind": "preview",
+      "slug": "sticker"
+    },
+    "taste-deck/hm-studio.jpg": {
+      "sha256": "d4b8670539d50ebc17c64ad5f13fbd01dbf6bf47cc3421baf688a496112d6daf",
+      "size": 113815,
+      "kind": "preview",
+      "slug": "studio"
+    },
+    "taste-deck/hm-terminal.jpg": {
+      "sha256": "0843a7120876a7e4f89acbd122fe7f6d4dab72caad99746c5a574eb8f5a8552e",
+      "size": 89868,
+      "kind": "preview",
+      "slug": "terminal"
+    },
+    "taste-deck/hm-terrazzo.jpg": {
+      "sha256": "8f22ce7fac3fed6479bac56a0061477491c9055398b5bc7d7d856d66188f357d",
+      "size": 146188,
+      "kind": "preview",
+      "slug": "terrazzo"
+    },
+    "taste-deck/hm-ultraviolet.jpg": {
+      "sha256": "66cb4ad24a61fb16f5cf0e97f4d81be67993e3d237d4af0b67e71e4f0e6961db",
+      "size": 72491,
+      "kind": "preview",
+      "slug": "ultraviolet"
+    },
+    "taste-deck/hm-vantage.jpg": {
+      "sha256": "d64768e186ad62d32f1546c5c97ce55f4e97d1879686a0bbfdf394de353916a4",
+      "size": 112234,
+      "kind": "preview",
+      "slug": "vantage"
+    },
+    "taste-deck/hm-vellum.jpg": {
+      "sha256": "4b4116033ad5ea3a65e0ec720f43e0e9cd1c7494e4ae95c09610782240b9a48d",
+      "size": 175505,
+      "kind": "preview",
+      "slug": "vellum"
+    },
+    "taste-deck/hm-wayfind.jpg": {
+      "sha256": "3fc6e32cd77b7455a10237ba7424048bd2fb94bdc955bdd5395da173d9b3b574",
+      "size": 101995,
+      "kind": "preview",
+      "slug": "wayfind"
+    },
+    "taste-deck/hm-werkstatt.jpg": {
+      "sha256": "5cd183720988973306ff568fa7f21a7c7cb345621dfa1d288a33d22f785aac20",
+      "size": 114968,
+      "kind": "preview",
+      "slug": "werkstatt"
+    }
+  }
+}

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "visual-craft"
-version = "1.0.0"
+version = "2.0.0"
 description = "Closed-loop visual quality, design compliance, perceptual auditing, and style diversity CLI with portable Agent Skill specs."
 license = "MIT"
 authors = [{name = "Aaron Chan"}]
@@ -38,7 +38,20 @@ visual-craft = "visual_craft.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-visual_craft = ["data/*.yaml", "data/taste-deck/*.json", "data/taste-deck/*.jpg"]
+visual_craft = [
+    "data/*.yaml",
+    "data/hallmark-sha256-manifest.json",
+    "data/taste-deck/*.json",
+    "data/taste-deck/*.jpg",
+]
+
+[tool.setuptools.exclude-package-data]
+visual_craft = [
+    "data/taste-deck/hm-*.jpg",
+    "data/taste-deck/hm-*.png",
+    "data/taste-deck/hm-*.webp",
+    "data/hallmark-themes/*",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

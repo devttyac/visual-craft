@@ -32,6 +32,8 @@ htmlcov/
 
 # Visual Craft runtime state
 .visual-craft/
+.visual-craft-scratch/
+comparison.png
 
 # Optional Remotion workspace dependencies & build artifacts
 remotion/node_modules/

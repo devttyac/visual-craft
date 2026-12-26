@@ -625,10 +625,10 @@ def test_mock_image_provider_and_cli_roundtrip(tmp_path: Path) -> None:
 def test_http_proxy_provider_loopback_enforcement_and_roundtrip(tmp_path: Path) -> None:
     # Non-loopback and non-http schemes must be refused
     for bad_url in (
-        "http://example.com:4191/v1/image",
-        "https://127.0.0.1:4191/v1/image",
-        "http://user:pass@127.0.0.1:4191/v1/image",
-        "http://127.0.0.1:4191/v1/image#frag",
+        "http://example.com:8765/v1/image",
+        "https://127.0.0.1:8765/v1/image",
+        "http://user:pass@127.0.0.1:8765/v1/image",
+        "http://127.0.0.1:8765/v1/image#frag",
         "http://127.0.0.1/v1/image",
     ):
         with pytest.raises(ValueError):
@@ -830,38 +830,59 @@ def test_remotion_runner_validation(tmp_path: Path) -> None:
 
 
 def test_clean_room_hygiene_zero_internal_references() -> None:
-    forbidden = re.compile(
-        r"AgentOS|Claude-Work|vault-keyproxy|vault-architect|vibe-coder|"
-        r"about-me\.md|my-voice\.md|my-rules\.md|LinkedInPost|/Users/aaronchan",
+    home_path = re.compile(
+        "/" + "Users/[A-Za-z0-9._-]+/"
+        + "|" + "/" + "home/[A-Za-z0-9._-]+/"
+        + "|" + r"C:\\" + r"Users\\[A-Za-z0-9._-]+\\"
     )
+    harness_dir = re.compile(r"\." + "(?:claude|codex|agents|gemini)/")
     scan_paths: List[Path] = []
-    for rel in ("src", "skill", "remotion", "examples", "pyproject.toml", "SECURITY.md", "CHANGELOG.md", "README.md"):
+    for rel in (
+        "src",
+        "skill",
+        "remotion",
+        "examples",
+        "tests",
+        "THIRD_PARTY_LICENSES",
+        "pyproject.toml",
+        "SECURITY.md",
+        "CHANGELOG.md",
+        "README.md",
+    ):
         p = REPO_ROOT / rel
         if p.is_file():
             scan_paths.append(p)
         elif p.is_dir():
             for child in p.rglob("*"):
-                if child.is_file() and "__pycache__" not in child.parts and "node_modules" not in child.parts:
+                if (
+                    child.is_file()
+                    and "__pycache__" not in child.parts
+                    and "node_modules" not in child.parts
+                    and child.suffix not in (".jpg", ".png", ".webp", ".pyc")
+                ):
                     scan_paths.append(child)
 
     hits: List[str] = []
     for path in scan_paths:
+        rel_path = path.relative_to(REPO_ROOT)
         text = path.read_text(encoding="utf-8", errors="ignore")
         for lineno, line in enumerate(text.splitlines(), start=1):
-            if forbidden.search(line):
-                hits.append(f"{path.relative_to(REPO_ROOT)}:{lineno}: {line.strip()}")
+            if home_path.search(line):
+                hits.append(f"{rel_path}:{lineno} [os_home_path]: {line.strip()}")
+            if harness_dir.search(line):
+                hits.append(f"{rel_path}:{lineno} [harness_dotdir]: {line.strip()}")
 
-    assert hits == [], f"Forbidden internal references found:\n" + "\n".join(hits)
+    assert hits == [], "Forbidden internal references found:\n" + "\n".join(hits)
 
 
 def test_remediated_security_controls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # D2-PI-05: NFKC normalization & angle-bracket escaping
+    # NFKC normalization & angle-bracket escaping
     san = vc_common.sanitize_untrusted_text("\uff1csystem\uff1ehello\uff1c/system\uff1e srcdoc=x")
     assert "<" not in san and ">" not in san
     assert "system" not in san.lower()
     assert "srcdoc" not in san.lower()
 
-    # D2-PI-10: IPv6 NAT64 / 6to4 / Teredo / IPv4-compatible blocked
+    # IPv6 NAT64 / 6to4 / Teredo / IPv4-compatible blocked
     for ipv6 in (
         "https://[64:ff9b::10.0.0.1]/",
         "https://[64:ff9b:1::10.0.0.1]/",
@@ -872,7 +893,7 @@ def test_remediated_security_controls(tmp_path: Path, monkeypatch: pytest.Monkey
         with pytest.raises(ValueError):
             vc_common.validate_public_https_url(ipv6)
 
-    # D2-PI-06: PPTX UTF-16 DTD, duplicate member, traversal, encrypted, symlink ZIP entries blocked
+    # PPTX UTF-16 DTD, duplicate member, traversal, encrypted, symlink ZIP entries blocked
     utf16_dtd = tmp_path / "utf16.pptx"
     with zipfile.ZipFile(utf16_dtd, "w") as zf:
         zf.writestr("ppt/slides/slide1.xml", '<?xml version="1.0"?><!DOCTYPE x><p:sld/>'.encode("utf-16"))
@@ -892,7 +913,7 @@ def test_remediated_security_controls(tmp_path: Path, monkeypatch: pytest.Monkey
     with pytest.raises(ValueError, match="traversal"):
         vc_common.validate_pptx_archive(trav_pptx)
 
-    # D2-PI-07: iframe srcdoc, meta refresh, object, CSS @import, external url(), bad SRI length blocked
+    # iframe srcdoc, meta refresh, object, CSS @import, external url(), bad SRI length blocked
     html_vec = tmp_path / "vectors.html"
     html_vec.write_text(
         "<!doctype html><html><head>"
@@ -910,7 +931,7 @@ def test_remediated_security_controls(tmp_path: Path, monkeypatch: pytest.Monkey
     assert rc_v == 1
     assert {"html-meta-refresh", "html-base", "html-iframe", "iframe@srcdoc", "script-external-unpinned", "css-@import", "css-external-url"}.issubset(vecs)
 
-    # D2-PI-09: chained exception suppressed (from None)
+    # chained exception suppressed (from None)
     monkeypatch.setenv("GEMINI_API_KEY", "secret-never-chain")
 
     def _raise_http(_req, _t):
@@ -926,11 +947,11 @@ def test_remediated_security_controls(tmp_path: Path, monkeypatch: pytest.Monkey
             )
     assert exc_info.value.__cause__ is None
 
-    # D3-01: disallowed custom Gemini host refused by default
+    # disallowed custom Gemini host refused by default
     with pytest.raises(ValueError, match="Disallowed Gemini API host"):
         image_providers.GeminiDirectProvider(endpoint="https://example.com/v1beta/interactions")
 
-    # D2-PI-11: parent symlink rejected in _ensure_compositor_exec_bits
+    # parent symlink rejected in _ensure_compositor_exec_bits
     from visual_craft import remotion_runner
 
     rem_dir = tmp_path / "rem"
@@ -1759,7 +1780,7 @@ def test_taste_tournament_ab_and_security(tmp_path: Path) -> None:
             and parsed_gn.styles == "warm-ivory-editorial,swiss-cobalt-grid"
         )
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "fake-not-used"}):
-            assert taste_tournament._resolve_image_provider("auto", "http://127.0.0.1:4191/v1/image") == "http-proxy"
+            assert taste_tournament._resolve_image_provider("auto", "http://127.0.0.1:8765/v1/image") == "http-proxy"
         tp_1 = taste_tournament.build_taste_profile_summary(live_fb, taste_feedback.DEFAULT_REJECTED_PATTERNS)
         tp_2 = taste_tournament.build_taste_profile_summary(live_fb, taste_feedback.DEFAULT_REJECTED_PATTERNS)
         bad_tp_log = tmp_path / "bad_tp.jsonl"

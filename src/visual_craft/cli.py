@@ -11,13 +11,17 @@ Subcommands:
   image         Generate a raster image via pluggable provider
   remotion      Install or render compositions in optional Remotion workspace
   feedback      Record/summarize human taste feedback and promotion candidates
-  taste-quiz    Run zero-token 2-minute local A/B taste tournament
-  monthly-check Run standby monthly health & judge-calibration drift check
+  taste-quiz       Run zero-token 2-minute local A/B taste tournament
+  monthly-check    Run standby monthly health & judge-calibration drift check
+  starter-packs    List validated, sanitized starter style packs
+  import-hallmark  Optional local importer for MIT-licensed Hallmark themes
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
+import json
 import sys
 from contextlib import contextmanager
 from typing import Callable, Iterator, List, Optional
@@ -70,6 +74,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("feedback", add_help=False, help="Record/summarize human taste feedback")
     sub.add_parser("taste-quiz", add_help=False, help="Run zero-token local A/B taste tournament")
     sub.add_parser("monthly-check", add_help=False, help="Run standby monthly health & drift check")
+    sub.add_parser("starter-packs", add_help=False, help="List validated starter style packs")
+    sub.add_parser(
+        "import-hallmark",
+        add_help=False,
+        help="Optional local importer for MIT-licensed Hallmark themes",
+    )
 
     raw_args = list(sys.argv[1:] if argv is None else argv)
     ns, rest = parser.parse_known_args(raw_args)
@@ -97,6 +107,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _dispatch("visual-craft taste-quiz", lambda: taste_tournament.main(rest), [])
     if cmd == "monthly-check":
         return _dispatch("visual-craft monthly-check", lambda: visual_craft_monthly_check.main(rest), [])
+    if cmd == "starter-packs":
+        return _dispatch("visual-craft starter-packs", style_ledger.main, ["starter-packs", *rest])
+    if cmd == "import-hallmark":
+        try:
+            importer = importlib.import_module("visual_craft.hallmark_importer")
+        except ModuleNotFoundError:
+            print(
+                json.dumps(
+                    {
+                        "status": "FAIL",
+                        "error": "Optional module visual_craft.hallmark_importer is not installed in this build.",
+                    },
+                    indent=2,
+                )
+            )
+            return 1
+        return _dispatch("visual-craft import-hallmark", lambda: importer.main(rest), [])
 
     parser.error(f"Unknown subcommand: {cmd}")
     return 1

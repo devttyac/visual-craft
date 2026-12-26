@@ -19,7 +19,7 @@ patterns:
       - css
       - pptx
     date: "2026-12-18"
-    source: "ui-design-research-protocol.md & Creative Visual Spec §2.4"
+    source: "Visual Craft v2.0 typography & contrast baseline"
   - id: generic-dark-slate-inter-clone
     name: "Repeated dark-slate (#0F131B/#1C2027) + Inter + JetBrains Mono + #3B82F6 dashboard shell"
     detector_type: prose_anchor
@@ -27,7 +27,7 @@ patterns:
     scope:
       - ui
     date: "2026-12-08"
-    source: "ui-design-research-protocol.md & google-stitch-designer.md"
+    source: "Visual Craft v2.0 visual hierarchy baseline"
   - id: uniform-bullet-slide-deck
     name: "Templated title-plus-bullet-list slides repeated across consecutive slides"
     detector_type: prose_anchor
@@ -35,7 +35,7 @@ patterns:
     scope:
       - deck
     date: "2026-12-18"
-    source: "Creative Visual Spec §3.3 & presentation-creator/SKILL.md"
+    source: "Visual Craft v2.0 palette & layout baseline"
   - id: purple-gradient-ai-slop
     name: "Unrequested purple-on-white AI gradient or cookie-cutter 3-column 8px rounded card grid"
     detector_type: prose_anchor
@@ -45,7 +45,7 @@ patterns:
       - deck
       - collateral
     date: "2026-12-18"
-    source: "Creative Visual Spec §2.4 & §4.3"
+    source: "Visual Craft v2.0 layout & anti-slop baseline"
   - id: dribbble-concept-over-utility
     name: "Dribbble-style concept ornament displacing functional SaaS usability"
     detector_type: prose_anchor
@@ -54,3 +54,67 @@ patterns:
       - ui
     date: "2026-12-19"
     source: "skill/visual-craft/references/saas-ui-patterns.md"
+  - id: anti-fake-metrics
+    name: "Invented metrics or fabricated statistics"
+    tier: floor
+    detector_type: prose_anchor
+    pattern: "Fail closed when UI, deck, collateral, or diagram surfaces display fabricated KPIs, invented percentages, dummy growth deltas, or unsourced benchmark statistics without verified brief data or explicit '[TBD]' placeholder labeling."
+    grounded_alternatives:
+      - "Use only factual metrics supplied in the approved brief or verified source files."
+      - "Load verified tokens and labels from DESIGN.md or explicitly supplied structured data."
+      - "Replace missing figures with clear '[Data pending]' markers rather than invented numbers."
+    scope:
+      - ui
+      - deck
+      - html_viz
+      - collateral
+      - video
+    date: "2026-12-24"
+    source: "Visual Craft v2.0 compliance floor (anti-fabrication)"
+  - id: anti-fake-testimonials
+    name: "Fake or placeholder customer testimonials"
+    tier: floor
+    detector_type: prose_anchor
+    pattern: "Fail closed when designs include invented customer quotes, synthetic reviewer names, fabricated titles/companies, or unverified star-rating testimonials presented as genuine social proof."
+    grounded_alternatives:
+      - "Use only attributed quotes verified in the user brief or approved DESIGN.md content."
+      - "Omit testimonial sections entirely when no real approved quote exists."
+      - "Verify factual claims against verified source documents rather than placeholder social proof."
+    scope:
+      - ui
+      - deck
+      - collateral
+    date: "2026-12-24"
+    source: "Visual Craft v2.0 compliance floor (anti-fabrication)"
+  - id: anti-fake-logo-bars
+    name: "Fake customer or partner logo bars"
+    tier: floor
+    detector_type: prose_anchor
+    pattern: "Fail closed when designs render fabricated 'Trusted by' logo strips, fictional partner wordmarks, or unapproved third-party brand logos implying endorsements not authorized in the brief."
+    grounded_alternatives:
+      - "Display only explicitly authorized partner or customer logos provided in the approved brief."
+      - "Use verified neutral capability lists or architecture summaries from DESIGN.md instead of invented logo walls."
+    scope:
+      - ui
+      - deck
+      - collateral
+    date: "2026-12-24"
+    source: "Visual Craft v2.0 compliance floor (anti-fabrication)"
+  - id: anti-memory-hex-brand-colors
+    name: "Guessing a real company's brand colors from memory (Memory Hex = Fail)"
+    tier: floor
+    detector_type: prose_anchor
+    pattern: "Fail closed when styling targets a real named company, product, or brand using hex/OKLCH values guessed from model memory instead of one of the 3 grounded token sources."
+    grounded_alternatives:
+      - "Read explicit grounded color tokens from the project's DESIGN.md (schema-validated #RGB/#RRGGBB or bounded oklch())."
+      - "Use verified CSS tokens or explicit hex/OKLCH values supplied directly by the user."
+      - "Run SSRF-proxied --dembrandt-extract against the verified target origin to extract grounded brand tokens."
+    scope:
+      - ui
+      - deck
+      - html_viz
+      - collateral
+      - gif
+      - video
+    date: "2026-12-24"
+    source: "Visual Craft v2.0 compliance floor (verified brand tokens)"

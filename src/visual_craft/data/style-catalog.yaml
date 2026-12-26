@@ -198,3 +198,306 @@ modalities:
       - balanced-narrative
       - structured-analytical
       - full-bleed-minimal
+starter_packs:
+  - id: cobalt-api-bench
+    name: "Cobalt API Workbench"
+    polarity: crisp-daylight
+    description: "Cool near-white paper with blue-grey hairlines and one accessible electric cobalt signal for developer tools, documentation, and technical dashboards."
+    mood: "crisp, precise, technical, calm daylight"
+    oklch_roles:
+      bg: "oklch(0.985 0.005 250)"
+      surface: "oklch(1.0 0.0 0)"
+      fg: "oklch(0.20 0.03 255)"
+      fg_muted: "oklch(0.43 0.03 255)"
+      accent: "oklch(0.46 0.165 258)"
+      border: "oklch(0.88 0.015 250)"
+    variation_dials:
+      - "hairline density: single 1px structural dividers vs subtle inset panels"
+      - "accent restraint: active state and links only vs primary CTA fill"
+      - "code surface contrast: soft cool-grey inline blocks vs crisp graphite terminal well"
+    surface_elevation: "Flat tonal steps from cool off-white canvas to pure white cards separated by 1px low-chroma hairlines; reserve elevation shadow strictly for floating menus and focus popovers."
+    typography_notes: "Pair Familjen Grotesk or Space Grotesk headings with IBM Plex Sans reading copy and JetBrains Mono for tabular metrics, CLI snippets, and IDs; keep body sizes crisp without compressing hierarchy."
+    do_nots:
+      - "Do not wash cards in multi-hue blue-to-purple gradients or neon glows."
+      - "Do not use low-contrast pale grey for muted table headers or form hints."
+      - "Do not substitute decorative glass blur for clear border hierarchy."
+    modalities:
+      - ui
+      - html_viz
+      - deck
+      - gif
+    hallmark_refs:
+      - cobalt
+      - wayfind
+      - almanac
+  - id: pharmacy-morning-glass
+    name: "Pharmacy Morning Clinical"
+    polarity: crisp-daylight
+    description: "Warm morning daylight ground paired with deep green-black ink and one grounded pharmacy green accent built for calm, trustworthy operational workflows."
+    mood: "calm, trustworthy, human, airy daylight"
+    oklch_roles:
+      bg: "oklch(0.976 0.008 90)"
+      surface: "oklch(0.996 0.004 90)"
+      fg: "oklch(0.20 0.03 160)"
+      fg_muted: "oklch(0.42 0.03 160)"
+      accent: "oklch(0.44 0.095 160)"
+      border: "oklch(0.87 0.02 150)"
+    variation_dials:
+      - "corner softness: crisp 4px clinical forms vs gentle 10px card frames"
+      - "spacing rhythm: airy briefing view vs balanced multi-column record ledger"
+      - "accent temperature: pure pharmacy green vs muted sage tint for secondary status"
+    surface_elevation: "Warm paper base with slightly brighter cotton cards bounded by fine green-tinted hairlines and restrained soft top-down depth only on active modals."
+    typography_notes: "Use Schibsted Grotesk or DM Sans for clear UI navigation paired with Instrument Sans prose and DM Mono for timestamps, doses, or status codes."
+    do_nots:
+      - "Do not mix loud neon lime or hospital-alarm red outside genuine error states."
+      - "Do not bury key actions inside low-contrast translucent containers."
+    modalities:
+      - ui
+      - deck
+      - html_viz
+      - collateral
+    hallmark_refs:
+      - dose
+      - ribbon
+      - coral
+  - id: studio-drafting-table
+    name: "Studio Drafting Table"
+    polarity: crisp-daylight
+    description: "Cool-neutral daylight stock with slate-charcoal ink and a warm ochre-brass accent tailored for architecture diagrams, explainers, and technical reviews."
+    mood: "clear, luminous, architectural, methodical"
+    oklch_roles:
+      bg: "oklch(0.972 0.006 218)"
+      surface: "oklch(0.995 0.003 218)"
+      fg: "oklch(0.21 0.025 235)"
+      fg_muted: "oklch(0.44 0.025 235)"
+      accent: "oklch(0.48 0.125 48)"
+      border: "oklch(0.86 0.014 220)"
+    variation_dials:
+      - "grid visibility: clean unmarked field vs faint drafting ticks on diagram zones"
+      - "callout warmth: quiet ochre outline vs solid brass marker on focal nodes"
+      - "density profile: wide explainer spacing vs compact matrix comparison"
+    surface_elevation: "Layered paper planes defined by 1px slate rules and subtle hue contrast rather than drop shadows, keeping connectors and annotations crisp at zoom."
+    typography_notes: "Pair clean neo-grotesk or Hedvig-inspired serif display titles with Public Sans or IBM Plex Sans labels and monospace coordinates/step markers."
+    do_nots:
+      - "Do not clutter flow diagrams with competing decorative icon boxes."
+      - "Do not pair amber text directly on white without verifying contrast."
+    modalities:
+      - html_viz
+      - deck
+      - ui
+      - video
+      - gif
+    hallmark_refs:
+      - studio
+      - refract
+      - piste
+  - id: console-telemetry-deck
+    name: "Console Telemetry Deck"
+    polarity: obsidian-dark
+    description: "Three-step graphite dark ground with crisp pale ink and amber human-signal accent designed for observability consoles, logs, and dense technical interfaces."
+    mood: "disciplined, instrument-grade, focused, calm dark"
+    oklch_roles:
+      bg: "oklch(0.17 0.012 250)"
+      surface: "oklch(0.22 0.014 250)"
+      fg: "oklch(0.94 0.008 250)"
+      fg_muted: "oklch(0.72 0.018 250)"
+      accent: "oklch(0.79 0.15 78)"
+      border: "oklch(0.32 0.018 250)"
+    variation_dials:
+      - "panel framing: hairline-ruled cells vs subtle lightness-step wells"
+      - "signal pairing: amber-only highlights vs amber for human actions and cool slate for telemetry"
+      - "table density: comfortable triage rows vs compact operations ledger"
+    surface_elevation: "Cut-from-one-surface graphite depth using discrete lightness steps (0.17 to 0.22) and crisp low-chroma 1px seams; avoid blurred drop shadows on dark grounds."
+    typography_notes: "Use Host Grotesk or Space Grotesk for UI headers over crisp sans body text and tabular monospace figures (Atkinson Hyperlegible Mono or IBM Plex Mono) for measured metrics."
+    do_nots:
+      - "Do not clone generic dark-slate sidebar plus four identical KPI boxes and Inter/blue defaults."
+      - "Do not flood background regions with pure #000000 or bright saturated borders."
+    modalities:
+      - ui
+      - html_viz
+      - gif
+      - video
+    hallmark_refs:
+      - console
+      - vantage
+      - midnight
+  - id: darkroom-safelight
+    name: "Darkroom Safelight"
+    polarity: obsidian-dark
+    description: "Warm print-black dark ground with fibre-white ink and an amber safelight accent crafted for keynote moments, visual essays, and moody showcase collateral."
+    mood: "atmospheric, tactile, gallery-quiet, high-focus dark"
+    oklch_roles:
+      bg: "oklch(0.13 0.010 55)"
+      surface: "oklch(0.18 0.012 55)"
+      fg: "oklch(0.94 0.012 80)"
+      fg_muted: "oklch(0.72 0.018 70)"
+      accent: "oklch(0.76 0.16 58)"
+      border: "oklch(0.29 0.016 55)"
+    variation_dials:
+      - "contrast framing: full-bleed dark plates vs matted image wells"
+      - "accent dosage: hairline safelight rule vs bold chapter-number callout"
+      - "typographic scale: intimate caption rhythm vs oversized condensed display titles"
+    surface_elevation: "Minimalist planar dark surfaces with warm charcoal stepping and sharp zero-radius edges; visual weight comes from imagery, whitespace, and keylines."
+    typography_notes: "Combine condensed uppercase display headers or expressive dark-mode serifs with clean neutral sans captions and quiet monospace plate numbers."
+    do_nots:
+      - "Do not add neon magenta/cyan cyberpunk glows or heavy glassmorphic cards."
+      - "Do not squeeze long multi-paragraph technical prose onto ultra-dark gallery layouts."
+    modalities:
+      - deck
+      - collateral
+      - image
+      - video
+    hallmark_refs:
+      - darkroom
+      - kiln
+      - rim
+  - id: terminal-emerald-audit
+    name: "Terminal Emerald Audit"
+    polarity: obsidian-dark
+    description: "Deep forest-graphite dark canvas with pale mint-white ink and restrained phosphor emerald signal for CLI walkthroughs, security audits, and code reviews."
+    mood: "analytical, precise, audit-ready, quiet dark"
+    oklch_roles:
+      bg: "oklch(0.14 0.015 155)"
+      surface: "oklch(0.19 0.018 155)"
+      fg: "oklch(0.94 0.014 148)"
+      fg_muted: "oklch(0.72 0.024 150)"
+      accent: "oklch(0.78 0.17 145)"
+      border: "oklch(0.30 0.024 155)"
+    variation_dials:
+      - "mono ratio: monospace-forward terminal frames vs prose-plus-code balance"
+      - "border weight: crisp 1px audit boxes vs open horizontal dividers"
+      - "status signaling: emerald pass highlights paired with restrained neutral pending states"
+    surface_elevation: "Flat dark-green tinted slate layers separated by hairline rules; reserve elevated frames exclusively for inline code blocks and interactive inspection sheets."
+    typography_notes: "Pair clean neo-grotesk headings with Martian Mono or IBM Plex Mono for diffs, hashes, and verification output; maintain generous line-height in log blocks."
+    do_nots:
+      - "Do not imitate novelty Matrix-style rain, glowing scanlines, or illegible green-on-green text."
+      - "Do not rely on accent color alone without explicit text labels for pass/fail states."
+    modalities:
+      - ui
+      - gif
+      - html_viz
+      - video
+    hallmark_refs:
+      - terminal
+      - hedgerow
+      - dusk
+  - id: atelier-limewash-print
+    name: "Atelier Limewash Print"
+    polarity: editorial-paper
+    description: "Tactile limewash warm paper with deep umber ink and a single cool slate-indigo editorial signal suited to executive narratives, case studies, and curated briefs."
+    mood: "quiet, tactile, literary, considered warmth"
+    oklch_roles:
+      bg: "oklch(0.955 0.014 82)"
+      surface: "oklch(0.985 0.008 82)"
+      fg: "oklch(0.21 0.026 50)"
+      fg_muted: "oklch(0.43 0.024 58)"
+      accent: "oklch(0.44 0.12 250)"
+      border: "oklch(0.84 0.022 80)"
+    variation_dials:
+      - "print texture: crisp smooth paper vs subtle cotton grain feel"
+      - "margin scale: generous museum margins vs structured two-column spread"
+      - "rule cadence: fine horizontal hairlines vs matted inset plates"
+    surface_elevation: "Warm base stock with softly lifted bright cotton cards bounded by fine warm hairlines; zero harsh black drop shadows."
+    typography_notes: "Pair light high-craft serif display faces (Sentient, Newsreader, or Bodoni-inspired) with restrained grotesk body sans and small mono metadata labels."
+    do_nots:
+      - "Do not overload spreads with rounded pill badges or loud saturated banners."
+      - "Do not set muted umber copy below 4.5:1 contrast against warm tinted stock."
+    modalities:
+      - deck
+      - collateral
+      - ui
+      - image
+    hallmark_refs:
+      - atelier
+      - loom
+      - specimen
+  - id: newsprint-printer-green
+    name: "Newsprint & Printer Green"
+    polarity: editorial-paper
+    description: "Uncoated warm white publication stock with cool-tilted ink and one printer's green accent built for longform briefs, newsletters, and structured analytical reports."
+    mood: "editorial, authoritative, journalistic, unhurried"
+    oklch_roles:
+      bg: "oklch(0.962 0.012 88)"
+      surface: "oklch(0.990 0.006 88)"
+      fg: "oklch(0.18 0.016 240)"
+      fg_muted: "oklch(0.42 0.018 85)"
+      accent: "oklch(0.43 0.105 152)"
+      border: "oklch(0.83 0.018 86)"
+    variation_dials:
+      - "rule hierarchy: bold top masthead rule over 1px hairlines vs light open rules"
+      - "column flow: single executive reading column vs asymmetric rail-plus-article layout"
+      - "accent restraint: green link underlines only vs green section-number anchors"
+    surface_elevation: "Square-cornered publication planes built purely from ink rules and light paper tonal contrast with zero faux 3D shadow lift."
+    typography_notes: "Pair condensed bold editorial headlines (Bricolage Grotesque or Zilla Slab) with Source Serif 4 or Newsreader body prose and tabular sans/mono figures."
+    do_nots:
+      - "Do not use cookie-cutter SaaS 3-column rounded cards for editorial arguments."
+      - "Do not cram dense bullet walls across consecutive deck slides."
+    modalities:
+      - ui
+      - deck
+      - collateral
+      - html_viz
+    hallmark_refs:
+      - editorial
+      - newsprint
+      - garden
+  - id: swiss-cobalt-poster
+    name: "Swiss Grid Cobalt"
+    polarity: high-contrast-swiss
+    description: "Stark gallery-white modular grid with jet-ink hairlines and decisive ultramarine-cobalt contrast engineered for board decks, data matrices, and system maps."
+    mood: "mathematical, stark, authoritative, razor-clean"
+    oklch_roles:
+      bg: "oklch(0.985 0.003 95)"
+      surface: "oklch(1.0 0.0 0)"
+      fg: "oklch(0.12 0.008 260)"
+      fg_muted: "oklch(0.38 0.012 260)"
+      accent: "oklch(0.42 0.21 264)"
+      border: "oklch(0.20 0.010 260)"
+    variation_dials:
+      - "grid strictness: open typographic alignments vs visible boxed 1px structural rules"
+      - "cobalt emphasis: single-word focal highlight vs full accent datum bar"
+      - "radius discipline: strictly 0px square corners vs minimal 2px crisp controls"
+    surface_elevation: "Zero drop shadows; spatial separation relies strictly on mathematical alignment, negative space, crisp ink borders, and stark figure-ground contrast."
+    typography_notes: "Use tight-tracked grotesk display headings (Radio Canada Big, Epilogue, or Helvetica-style neo-grotesk) over crisp sans body text and aligned tabular numerals."
+    do_nots:
+      - "Do not soften Swiss grids with fuzzy gradients, pastel blobs, or ornamental icons."
+      - "Do not break grid alignment arbitrarily for decorative asymmetry."
+    modalities:
+      - deck
+      - ui
+      - html_viz
+      - collateral
+    hallmark_refs:
+      - grid
+      - ink
+      - sport
+  - id: brutal-vermilion-broadside
+    name: "Broadside Vermilion"
+    polarity: high-contrast-swiss
+    description: "Near-white poster stock with uncompromising black ink rules and one print vermilion strike designed for headline posters, carousels, and manifesto slides."
+    mood: "bold, unmistakable, typographic, high-contrast"
+    oklch_roles:
+      bg: "oklch(0.975 0.006 95)"
+      surface: "oklch(0.996 0.003 95)"
+      fg: "oklch(0.12 0.006 60)"
+      fg_muted: "oklch(0.36 0.010 60)"
+      accent: "oklch(0.48 0.19 30)"
+      border: "oklch(0.15 0.008 60)"
+    variation_dials:
+      - "rule weight: 1px crisp Swiss borders vs 3px boxed broadside cells"
+      - "vermilion footprint: thin accent strike vs solid poster-block highlight"
+      - "headline posture: ultra-condensed poster caps vs heavy balanced title case"
+    surface_elevation: "Pure flat poster layers with zero blur; if emphasis lift is needed for a focal card, use a single crisp solid ink offset rule rather than soft shadows."
+    typography_notes: "Pair heavy grotesk or condensed poster headlines (Libre Franklin 900, Anton, or Six Caps) with clean narrow sans body copy and crisp high-contrast figures."
+    do_nots:
+      - "Do not add competing secondary neon accents beside vermilion and ink."
+      - "Do not use small low-weight serif captions where rapid social scanning is needed."
+    modalities:
+      - collateral
+      - deck
+      - video
+      - image
+    hallmark_refs:
+      - brutal
+      - broadside
+      - manifesto

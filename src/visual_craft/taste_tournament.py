@@ -414,37 +414,33 @@ def _parse_catalog_yaml_stdlib(text: str) -> Dict[str, Dict[str, List[str]]]:
     return modalities
 
 
+def load_style_catalog_full(
+    catalog_path: Path,
+    *,
+    allowed_roots: Optional[Tuple[Path, ...]] = None,
+    index_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Load, hardened-parse, validate Hallmark slugs, and recursively sanitize starter_packs for HND-01."""
+    from visual_craft.style_ledger import load_and_validate_catalog
+
+    roots = allowed_roots
+    if roots is None and os.path.abspath(str(catalog_path)) == os.path.abspath(str(DEFAULT_CATALOG)):
+        roots = (DATA_DIR,)
+    full = load_and_validate_catalog(catalog_path, index_path=index_path, allowed_roots=roots)
+    if not full.get("modalities"):
+        raise ValueError("No modality axes found in style catalog")
+    return full
+
+
 def load_style_catalog(
     catalog_path: Path,
     *,
     allowed_roots: Optional[Tuple[Path, ...]] = None,
+    index_path: Optional[Path] = None,
 ) -> Dict[str, Dict[str, List[str]]]:
-    roots = allowed_roots
-    if roots is None and os.path.abspath(str(catalog_path)) == os.path.abspath(str(DEFAULT_CATALOG)):
-        roots = (DATA_DIR,)
-    resolved = validate_no_symlink_path(
-        catalog_path, must_exist=True, allowed_suffixes=(".yaml", ".yml"), allowed_roots=roots
-    )
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(str(resolved), flags)
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Non-regular catalog refused: {resolved.name}")
-        if st.st_size > MAX_CATALOG_BYTES:
-            raise ValueError(f"Catalog exceeds {MAX_CATALOG_BYTES}-byte cap")
-        with os.fdopen(fd, "r", encoding="utf-8") as fh:
-            fd = -1
-            raw_text = fh.read(MAX_CATALOG_BYTES + 1)
-        if len(raw_text.encode("utf-8")) > MAX_CATALOG_BYTES:
-            raise ValueError(f"Catalog exceeds {MAX_CATALOG_BYTES}-byte cap")
-    finally:
-        if fd >= 0:
-            os.close(fd)
-    parsed = _parse_catalog_yaml_stdlib(raw_text)
-    if not parsed:
-        raise ValueError("No modality axes found in style catalog")
-    return parsed
+    return load_style_catalog_full(
+        catalog_path, allowed_roots=allowed_roots, index_path=index_path
+    )["modalities"]
 
 
 def _read_regular_image_bytes(img_path: Path, *, allowed_roots: Tuple[Path, ...]) -> Tuple[bytes, str, str]:
@@ -4785,6 +4781,7 @@ def build_tournament_server(
                 with submit_lock:
                     result_box.setdefault("status", "PASS")
                     result_box["closed_by_user"] = True
+                    done_event.set()
                     try:
                         self._send_json(200, {"status": "PASS", "closed": True})
                     except (BrokenPipeError, ConnectionResetError, OSError):
